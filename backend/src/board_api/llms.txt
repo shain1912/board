@@ -1,6 +1,6 @@
 # 서비스 쇼케이스
 
-> 직접 만든 웹 서비스를 소개하는 한국어 게시판입니다. 글 하나가 웹 서비스 하나이며, 서비스 이름·저자·설명·GitHub 링크·배포 링크·데모 영상 6개 항목이 모두 필수입니다. 읽기는 누구나 JSON API로 할 수 있고, 글쓰기는 웹 폼, JSON API, Claude Code 플러그인(MCP 서버와 스킬), CLI로 할 수 있습니다.
+> 직접 만든 웹 서비스를 소개하는 한국어 게시판입니다(웹과 Android·iOS 앱). 글 하나가 웹 서비스 하나이며, 서비스 이름·저자·설명·GitHub 링크·배포 링크·데모 영상 6개 항목이 모두 필수입니다. 읽기는 누구나 JSON API로 할 수 있고, 글쓰기는 웹·앱, REST API, 원격 MCP, Claude Code 플러그인(스킬과 MCP), CLI로 할 수 있습니다.
 
 에이전트가 지켜야 할 것:
 
@@ -42,16 +42,31 @@
    - 사용자 동의 후 서비스 저장소의 GitHub 릴리스에 올리기: `showcase upload-demo demo.webm`. 이 명령은 `gh`로 `showcase-demo` 릴리스를 만들고 영상 주소를 출력합니다. .webm/.mp4 주소는 게시판에서 바로 재생됩니다.
 4. 로그인이 필요한 서비스는 테스트 계정을 쓰세요. 실제 개인정보, 비밀번호, API 키가 화면에 나오지 않게 하세요.
 
-## JSON API
+## 원격 MCP
 
-기본 주소는 {BASE}입니다. 요청·응답 본문은 JSON(UTF-8)입니다.
+`{BASE}/mcp` (Streamable HTTP, 인증 없음). MCP를 붙일 수 있는 에이전트는 설치 없이 이 주소만 등록하면 됩니다.
 
-- `GET /api/posts?q=검색어&page=1&per_page=12`: 목록(최신순). 응답은 `{total, page, posts[]}`이고, 각 글에 `comment_count`가 있습니다. `q`로 이름·설명·저자를 검색합니다. `per_page`는 최대 100입니다.
-- `GET /api/posts/{id}`: 글 하나와 `comments[]`
-- `POST /api/posts`: 새 글. 본문은 `{title, author, description, github_url, deploy_url, demo_url, password}`이고 `password`는 4자 이상입니다. 성공하면 201입니다.
-- `PATCH /api/posts/{id}`: 일부 항목 수정. 본문은 `{바꿀 항목..., password}`입니다.
-- `DELETE /api/posts/{id}`: 삭제. 헤더 `X-Post-Password: <비밀번호>`가 필요하고, 성공하면 204입니다.
-- `POST /api/posts/{id}/comments`: 댓글. 본문은 `{content, author}`이고 누구나 쓸 수 있습니다.
+- 도구: list_posts, get_post, create_post, update_post, delete_post, add_comment
+- 이 서버는 비밀번호를 보관하지 않습니다. create_post가 돌려준 비밀번호를 사용자에게 알려 주고, 수정·삭제 때 password로 넘기세요.
+- Claude Code: `claude mcp add --transport http showcase {BASE}/mcp`
+
+## REST API
+
+기본 주소는 {BASE}/api/v1 입니다. 요청·응답 본문은 JSON(UTF-8)입니다. 문서: [{BASE}/api/docs]({BASE}/api/docs), 스키마: `{BASE}/api/openapi.json`
+
+- `GET /api/v1/posts?q=검색어&page=1&per_page=12`: 목록(최신순)
+  - 응답은 `{posts[], total, page, per_page, pages, q}`입니다.
+  - 각 글에 `comment_count`, `url`(웹 주소), `video{kind, embed_url, thumbnail_url}`이 있습니다.
+  - `per_page`는 최대 100입니다.
+- `GET /api/v1/posts/{id}`: 글 하나와 `comments[]`. `?track=true`면 조회수가 오릅니다.
+- `POST /api/v1/posts`: 새 글. 본문은 `{title, author, description, github_url, deploy_url, demo_url, password}`이고 `password`는 4자 이상입니다. 성공하면 201입니다.
+- `PATCH /api/v1/posts/{id}`: 일부 항목 수정. 본문은 `{바꿀 항목..., password}`입니다.
+- `DELETE /api/v1/posts/{id}`: 삭제. 헤더 `X-Post-Password: <비밀번호>`가 필요하고, 성공하면 204입니다.
+- `POST /api/v1/posts/{id}/auth`: 본문 `{password}`. 비밀번호만 확인하며, 맞으면 204입니다.
+- `POST /api/v1/posts/{id}/comments`: 댓글. 본문은 `{content, author}`이고 누구나 쓸 수 있습니다.
+- `GET /api/v1/meta`: 항목 규칙, 안내 링크, 에이전트 프롬프트
+
+`/api/posts...`(v1 없는 경로)도 같은 결과를 줍니다(이전 클라이언트 호환).
 
 응답 코드:
 
@@ -69,7 +84,7 @@
 - [CLI](https://github.com/shain1912/board/tree/master/cli): `uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"`
   - 명령: showcase list / show / post --from-repo / edit / delete / comment / check / record / upload-demo
 - [에이전트용 프롬프트]({BASE}/prompt.txt): 사람이 코딩 에이전트에 붙여 넣는 프롬프트. 목록·등록 화면의 "프롬프트 복사" 버튼과 같은 내용
-- [소스 코드](https://github.com/shain1912/board): FastAPI + Jinja2, Vercel + Neon Postgres, MIT 라이선스
+- [소스 코드](https://github.com/shain1912/board): backend(FastAPI), frontend(React 웹), mobile(Expo 앱), Vercel + Neon Postgres, MIT 라이선스
 
 ## 페이지
 

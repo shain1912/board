@@ -5,4 +5,4 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from board_web.app import app  # noqa: E402,F401
+from board_api.api import app  # noqa: E402,F401
