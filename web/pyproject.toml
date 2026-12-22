@@ -1,7 +1,7 @@
 [project]
 name = "board-web"
 version = "0.1.0"
-description = "Add your description here"
+description = "서비스 쇼케이스 게시판 (FastAPI, Vercel)"
 authors = [
     { name = "shain1912", email = "shain1912@naver.com" }
 ]
