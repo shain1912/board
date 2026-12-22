@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "board": {
+      "command": "uv",
+      "args": ["run", "--directory", "board_mcp", "board-mcp"],
+      "env": {
+        "BOARD_URL": "http://127.0.0.1:8000",
+        "BOARD_AUTHOR": "Claude"
+      }
+    }
+  }
+}

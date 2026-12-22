@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <span class="muted">{% if q %}"{{ q }}" 검색 결과 {% endif %}총 {{ total }}개</span>
+  <form class="search" method="get" action="/">
+    <input type="search" name="q" value="{{ q }}" placeholder="제목·내용·작성자 검색">
+    <button class="btn ghost">검색</button>
+  </form>
+</div>
+
+<table class="list">
+  <thead>
+    <tr><th class="num">번호</th><th>제목</th><th class="who">작성자</th><th class="when">작성일</th><th class="num">조회</th></tr>
+  </thead>
+  <tbody>
+    {% for p in posts %}
+    <tr>
+      <td class="num muted">{{ p.id }}</td>
+      <td class="title">
+        <a href="/posts/{{ p.id }}">{{ p.title }}</a>
+        {% if p.comment_count %}<span class="count">[{{ p.comment_count }}]</span>{% endif %}
+      </td>
+      <td class="who">{{ p.author }}</td>
+      <td class="when muted">{{ p.created_at | dt }}</td>
+      <td class="num muted">{{ p.views }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="empty">{% if q %}검색 결과가 없습니다.{% else %}아직 글이 없습니다. 첫 글을 써 보세요.{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if pages > 1 %}
+<nav class="pager">
+  {% for n in range(1, pages + 1) %}
+    <a href="/?page={{ n }}{% if q %}&q={{ q | urlencode }}{% endif %}" class="{{ 'on' if n == page }}">{{ n }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endblock %}
