@@ -511,6 +511,8 @@ def cmd_check(ctx: Ctx, a: argparse.Namespace) -> None:
         if not posts:
             raise CliError("이 컴퓨터에서 올린 글이 없습니다. 글 번호를 주거나 --all을 쓰세요.")
 
+    if not posts:
+        return emit_json([]) if ctx.json else print("점검할 글이 없습니다.")
     results, broken = [], 0
     with link_client() as client:
         for p in posts:
