@@ -1,4 +1,4 @@
-"""Board storage: Postgres when DATABASE_URL is set (production), otherwise local SQLite."""
+"""Showcase storage: Postgres when DATABASE_URL is set (production), otherwise local SQLite."""
 
 import os
 import sqlite3
@@ -11,13 +11,19 @@ IS_PG = bool(DATABASE_URL)
 SQLITE_PATH = Path(os.environ.get("BOARD_DB", Path(__file__).resolve().parents[2] / "board.db"))
 KST = timezone(timedelta(hours=9))
 
+# Fields every showcase post must have (besides id/timestamps).
+POST_FIELDS = ("title", "author", "description", "github_url", "deploy_url", "demo_url")
+
 _PK = "SERIAL PRIMARY KEY" if IS_PG else "INTEGER PRIMARY KEY AUTOINCREMENT"
 SCHEMA = [
     f"""CREATE TABLE IF NOT EXISTS posts (
         id            {_PK},
         title         TEXT    NOT NULL,
-        content       TEXT    NOT NULL,
         author        TEXT    NOT NULL,
+        description   TEXT    NOT NULL,
+        github_url    TEXT    NOT NULL,
+        deploy_url    TEXT    NOT NULL,
+        demo_url      TEXT    NOT NULL,
         password_hash TEXT,
         views         INTEGER NOT NULL DEFAULT 0,
         created_at    TEXT    NOT NULL,
@@ -86,17 +92,18 @@ def init_db() -> None:
             conn.execute(stmt)
 
 
-def list_posts(q: str = "", page: int = 1, per_page: int = 15) -> tuple[list[dict], int]:
+def list_posts(q: str = "", page: int = 1, per_page: int = 12) -> tuple[list[dict], int]:
     where, params = "", []
     if q:
         op = "ILIKE" if IS_PG else "LIKE"
-        where = f"WHERE p.title {op} ? OR p.content {op} ? OR p.author {op} ?"
+        where = f"WHERE p.title {op} ? OR p.description {op} ? OR p.author {op} ?"
         like = f"%{q}%"
         params = [like, like, like]
     with connect() as conn:
         total = conn.one(f"SELECT COUNT(*) AS n FROM posts p {where}", params)["n"]
         rows = conn.all(
-            f"""SELECT p.id, p.title, p.author, p.views, p.created_at,
+            f"""SELECT p.id, p.title, p.author, p.description, p.github_url, p.deploy_url, p.demo_url,
+                       p.views, p.created_at,
                        (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count
                 FROM posts p {where}
                 ORDER BY p.id DESC LIMIT ? OFFSET ?""",
@@ -118,22 +125,24 @@ def get_post(post_id: int, count_view: bool = False, with_secret: bool = False) 
     return post
 
 
-def create_post(title: str, content: str, author: str, password_hash: str | None = None) -> int:
+def create_post(fields: dict, password_hash: str | None = None) -> int:
     now = _now()
+    cols = [*POST_FIELDS, "password_hash", "created_at", "updated_at"]
+    values = [fields[f] for f in POST_FIELDS] + [password_hash, now, now]
     with connect() as conn:
         return conn.one(
-            """INSERT INTO posts (title, content, author, password_hash, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
-            [title, content, author, password_hash, now, now],
+            f"INSERT INTO posts ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) RETURNING id",
+            values,
         )["id"]
 
 
-def update_post(post_id: int, title: str | None = None, content: str | None = None) -> bool:
+def update_post(post_id: int, fields: dict) -> bool:
+    changes = {k: v for k, v in fields.items() if k in POST_FIELDS and v is not None}
+    sets = ", ".join(f"{k} = ?" for k in changes)
     with connect() as conn:
         cur = conn.execute(
-            """UPDATE posts SET title = COALESCE(?, title), content = COALESCE(?, content),
-                                updated_at = ? WHERE id = ?""",
-            [title, content, _now(), post_id],
+            f"UPDATE posts SET {sets + ', ' if sets else ''}updated_at = ? WHERE id = ?",
+            [*changes.values(), _now(), post_id],
         )
         return cur.rowcount > 0
 

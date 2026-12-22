@@ -1,22 +1,25 @@
 {% extends "base.html" %}
-{% set d = post or draft or {} %}
-{% block title %}{{ '글 수정' if post else '글쓰기' }} - 게시판{% endblock %}
+{% block title %}{{ '서비스 소개 수정' if post else '서비스 등록' }} - 서비스 쇼케이스{% endblock %}
 {% block content %}
-<h1>{{ '글 수정' if post else '글쓰기' }}</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<h1>{{ '서비스 소개 수정' if post else '서비스 등록' }}</h1>
+{% if errors %}
+<ul class="error">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+{% endif %}
 <form class="editor" method="post" action="{{ '/posts/%d/edit' % post.id if post else '/posts' }}">
-  {% if not post %}
+  <p class="muted note">모든 항목이 필수입니다.</p>
   <div class="row">
-    <label>작성자 <input name="author" placeholder="비우면 익명" maxlength="30" value="{{ d.author or '' }}"></label>
-    <label>비밀번호 <input name="password" type="password" minlength="4" required placeholder="수정·삭제할 때 필요"></label>
+    <label>서비스 이름 <input name="title" required maxlength="100" value="{{ d.title or '' }}" placeholder="예: 오늘 뭐 먹지"></label>
+    <label>저자 <input name="author" required maxlength="50" value="{{ d.author or '' }}" placeholder="이름 또는 팀 이름"></label>
   </div>
-  <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-  {% endif %}
-  <label>제목 <input name="title" required maxlength="200" value="{{ d.title or '' }}"></label>
-  <label>내용 <textarea name="content" rows="14" required>{{ d.content or '' }}</textarea></label>
-  {% if post %}
-  <label>비밀번호 <input name="password" type="password" required placeholder="글 작성 때 정한 비밀번호"></label>
-  {% endif %}
+  <label>배포 링크 <input name="deploy_url" type="url" required maxlength="500" value="{{ d.deploy_url or '' }}" placeholder="https://my-service.vercel.app"></label>
+  <label>GitHub 링크 <input name="github_url" type="url" required maxlength="500" value="{{ d.github_url or '' }}" placeholder="https://github.com/사용자/저장소"></label>
+  <label>데모 영상 <input name="demo_url" type="url" required maxlength="500" value="{{ d.demo_url or '' }}" placeholder="https://youtu.be/... (YouTube·Vimeo는 바로 재생)"></label>
+  <label>설명 <textarea name="description" rows="12" required maxlength="10000"
+    placeholder="어떤 문제를 푸는 서비스인지, 주요 기능, 사용한 기술, 써 보는 방법을 적어 주세요.">{{ d.description or '' }}</textarea></label>
+  {% if not post %}<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">{% endif %}
+  <label class="pw">비밀번호
+    <input name="password" type="password" required {% if not post %}minlength="4"{% endif %}
+      placeholder="{{ '등록할 때 정한 비밀번호' if post else '수정·삭제할 때 필요 (4자 이상)' }}"></label>
   <div class="actions">
     <a class="btn ghost" href="{{ '/posts/%d' % post.id if post else '/' }}">취소</a>
     <button class="btn">{{ '수정 완료' if post else '등록' }}</button>

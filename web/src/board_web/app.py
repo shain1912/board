@@ -1,29 +1,43 @@
-"""FastAPI board: server-rendered pages + JSON API (used by the MCP server)."""
+"""Web service showcase board: server-rendered pages + JSON API (used by the MCP server)."""
 
 import hashlib
 import hmac
 import math
 import os
+import re
 import secrets
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from . import db
 
 HERE = Path(__file__).parent
-PER_PAGE = 15
+PER_PAGE = 12
 # Admin/API token. When unset (local dev), API writes are open.
 API_TOKEN = os.environ.get("BOARD_API_TOKEN", "")
 
-app = FastAPI(title="게시판", docs_url=None, redoc_url=None)
+FIELD_LABELS = {
+    "title": "서비스 이름",
+    "author": "저자",
+    "description": "설명",
+    "github_url": "GitHub 링크",
+    "deploy_url": "배포 링크",
+    "demo_url": "데모 영상",
+}
+MAX_LEN = {"title": 100, "author": 50, "description": 10_000,
+           "github_url": 500, "deploy_url": 500, "demo_url": 500}
+
+app = FastAPI(title="서비스 쇼케이스", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["dt"] = lambda s: s.replace("T", " ")[:16] if s else ""
+templates.env.filters["host"] = lambda u: urlparse(u).netloc.removeprefix("www.") + urlparse(u).path.rstrip("/")
 
 _db_ready = False
 
@@ -36,6 +50,76 @@ async def ensure_db(request: Request, call_next):
         db.init_db()
         _db_ready = True
     return await call_next(request)
+
+
+# ---------- validation ----------
+
+def _is_http_url(value: str) -> bool:
+    u = urlparse(value)
+    return u.scheme in ("http", "https") and bool(u.netloc) and " " not in value
+
+
+def _josa(word: str, pair: str) -> str:
+    """Pick 은/는, 이/가 by whether the last Hangul syllable has a final consonant."""
+    last = word[-1]
+    has_final = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    return word + (pair[0] if has_final else pair[1])
+
+
+def validate(data: dict, partial: bool = False) -> tuple[dict, list[str]]:
+    """Trim and check showcase fields. partial=True only checks the fields that are present."""
+    clean, errors = {}, []
+    for field, label in FIELD_LABELS.items():
+        value = data.get(field)
+        if value is None and partial:
+            continue
+        value = (value or "").strip()
+        if not value:
+            errors.append(f"{_josa(label, '은는')} 필수입니다.")
+            continue
+        if len(value) > MAX_LEN[field]:
+            errors.append(f"{_josa(label, '이가')} 너무 깁니다. (최대 {MAX_LEN[field]}자)")
+            continue
+        if field.endswith("_url"):
+            if not _is_http_url(value):
+                errors.append(f"{_josa(label, '은는')} http(s)://로 시작하는 주소여야 합니다.")
+                continue
+            if field == "github_url" and urlparse(value).netloc.lower() not in ("github.com", "www.github.com"):
+                errors.append("GitHub 링크는 github.com 주소여야 합니다.")
+                continue
+        clean[field] = value
+    return clean, errors
+
+
+def video_embed(url: str) -> dict | None:
+    """Turn a demo video URL into something safe to embed, or None to show it as a link."""
+    u = urlparse(url)
+    host = u.netloc.lower().removeprefix("www.").removeprefix("m.")
+    vid = None
+    if host == "youtu.be":
+        vid = u.path.lstrip("/").split("/")[0]
+    elif host in ("youtube.com", "youtube-nocookie.com"):
+        if u.path == "/watch":
+            vid = parse_qs(u.query).get("v", [""])[0]
+        elif m := re.match(r"^/(embed|shorts|live)/([^/?#]+)", u.path):
+            vid = m.group(2)
+    if vid and re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+        return {"kind": "iframe", "src": f"https://www.youtube-nocookie.com/embed/{vid}"}
+    if host == "vimeo.com" and (m := re.match(r"^/(\d+)", u.path)):
+        return {"kind": "iframe", "src": f"https://player.vimeo.com/video/{m.group(1)}"}
+    if u.scheme == "https" and re.search(r"\.(mp4|webm|ogg)$", u.path, re.I):
+        return {"kind": "video", "src": url}
+    return None
+
+
+def youtube_thumb(url: str) -> str | None:
+    e = video_embed(url)
+    if e and "youtube-nocookie.com/embed/" in e["src"]:
+        return f"https://i.ytimg.com/vi/{e['src'].rsplit('/', 1)[1]}/hqdefault.jpg"
+    return None
+
+
+templates.env.globals["youtube_thumb"] = youtube_thumb
 
 
 # ---------- passwords / tokens ----------
@@ -69,15 +153,17 @@ def require_token(authorization: str = Header("")) -> None:
         raise HTTPException(401, "invalid or missing API token", headers={"WWW-Authenticate": "Bearer"})
 
 
-def _clean(s: str) -> str:
-    return (s or "").strip()
-
-
 def _post_or_404(post_id: int, **kw) -> dict:
     post = db.get_post(post_id, **kw)
     if post is None:
         raise HTTPException(404, "글을 찾을 수 없습니다.")
     return post
+
+
+def _form_page(request: Request, post: dict | None, draft: dict, errors: list[str], status: int = 200):
+    return templates.TemplateResponse(
+        request, "form.html",
+        {"post": post, "d": draft, "errors": errors, "labels": FIELD_LABELS}, status_code=status)
 
 
 # ---------- HTML pages ----------
@@ -94,56 +180,49 @@ def index(request: Request, q: str = "", page: int = 1):
 
 @app.get("/posts/new")
 def new_post(request: Request):
-    return templates.TemplateResponse(request, "form.html", {"post": None, "error": None})
+    return _form_page(request, None, {}, [])
 
 
 @app.post("/posts")
-def create_post(
-    request: Request,
-    title: str = Form(""), content: str = Form(""), author: str = Form(""),
-    password: str = Form(""), website: str = Form(""),
-):
-    if website:  # honeypot: humans never see this field
+async def create_post(request: Request):
+    form = dict(await request.form())
+    if form.get("website"):  # honeypot: humans never see this field
         return RedirectResponse("/", status_code=303)
-    error = None
-    if not _clean(title) or not _clean(content):
-        error = "제목과 내용을 입력하세요."
-    elif len(password) < 4:
-        error = "비밀번호는 4자 이상이어야 합니다. (수정·삭제할 때 필요)"
-    if error:
-        draft = {"title": title, "content": content, "author": author}
-        return templates.TemplateResponse(
-            request, "form.html", {"post": None, "draft": draft, "error": error}, status_code=400)
-    post_id = db.create_post(_clean(title)[:200], content.strip(), _clean(author)[:30] or "익명",
-                             hash_password(password))
+    clean, errors = validate(form)
+    password = form.get("password", "")
+    if len(password) < 4:
+        errors.append("비밀번호는 4자 이상이어야 합니다. (수정·삭제할 때 필요)")
+    if errors:
+        return _form_page(request, None, form, errors, 400)
+    post_id = db.create_post(clean, hash_password(password))
     return RedirectResponse(f"/posts/{post_id}", status_code=303)
 
 
 @app.get("/posts/{post_id}")
 def show_post(request: Request, post_id: int, error: str = ""):
     post = _post_or_404(post_id, count_view=not error)
-    message = "비밀번호가 맞지 않습니다." if error == "pw" else None
-    return templates.TemplateResponse(request, "post.html", {"post": post, "error": message})
+    return templates.TemplateResponse(request, "post.html", {
+        "post": post, "video": video_embed(post["demo_url"]),
+        "error": "비밀번호가 맞지 않습니다." if error == "pw" else None,
+    })
 
 
 @app.get("/posts/{post_id}/edit")
 def edit_post(request: Request, post_id: int):
-    return templates.TemplateResponse(request, "form.html", {"post": _post_or_404(post_id), "error": None})
+    post = _post_or_404(post_id)
+    return _form_page(request, post, post, [])
 
 
 @app.post("/posts/{post_id}/edit")
-def update_post(request: Request, post_id: int,
-                title: str = Form(""), content: str = Form(""), password: str = Form("")):
+async def update_post(request: Request, post_id: int):
     post = _post_or_404(post_id, with_secret=True)
-    error = None
-    if not check_password(post, password):
-        error = "비밀번호가 맞지 않습니다."
-    elif not _clean(title) or not _clean(content):
-        error = "제목과 내용을 입력하세요."
-    if error:
-        post.update(title=title, content=content)
-        return templates.TemplateResponse(request, "form.html", {"post": post, "error": error}, status_code=400)
-    db.update_post(post_id, _clean(title)[:200], content.strip())
+    form = dict(await request.form())
+    clean, errors = validate(form)
+    if not check_password(post, form.get("password", "")):
+        errors.insert(0, "비밀번호가 맞지 않습니다.")
+    if errors:
+        return _form_page(request, post, form, errors, 400)
+    db.update_post(post_id, clean)
     return RedirectResponse(f"/posts/{post_id}", status_code=303)
 
 
@@ -158,8 +237,8 @@ def remove_post(post_id: int, password: str = Form("")):
 
 @app.post("/posts/{post_id}/comments")
 def comment(post_id: int, content: str = Form(""), author: str = Form(""), website: str = Form("")):
-    if _clean(content) and not website:
-        if db.add_comment(post_id, _clean(author)[:30] or "익명", content.strip()[:2000]) is None:
+    if content.strip() and not website:
+        if db.add_comment(post_id, author.strip()[:30] or "익명", content.strip()[:2000]) is None:
             raise HTTPException(404, "글을 찾을 수 없습니다.")
     return RedirectResponse(f"/posts/{post_id}#comments", status_code=303)
 
@@ -167,19 +246,33 @@ def comment(post_id: int, content: str = Form(""), author: str = Form(""), websi
 # ---------- JSON API (reads public, writes need Bearer token) ----------
 
 class PostIn(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    content: str = Field(min_length=1)
-    author: str = Field(default="익명", max_length=30)
+    title: str
+    author: str
+    description: str
+    github_url: str
+    deploy_url: str
+    demo_url: str
 
 
 class PostPatch(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    content: str | None = Field(default=None, min_length=1)
+    title: str | None = None
+    author: str | None = None
+    description: str | None = None
+    github_url: str | None = None
+    deploy_url: str | None = None
+    demo_url: str | None = None
 
 
 class CommentIn(BaseModel):
-    content: str = Field(min_length=1, max_length=2000)
-    author: str = Field(default="익명", max_length=30)
+    content: str
+    author: str = "익명"
+
+
+def _check(data: dict, partial: bool = False) -> dict:
+    clean, errors = validate(data, partial)
+    if errors:
+        raise HTTPException(422, errors)
+    return clean
 
 
 @app.get("/api/posts")
@@ -196,13 +289,15 @@ def api_get(post_id: int):
 
 @app.post("/api/posts", status_code=201, dependencies=[Depends(require_token)])
 def api_create(body: PostIn):
-    post_id = db.create_post(body.title.strip(), body.content.strip(), body.author.strip() or "익명")
-    return _post_or_404(post_id)
+    return _post_or_404(db.create_post(_check(body.model_dump())))
 
 
 @app.patch("/api/posts/{post_id}", dependencies=[Depends(require_token)])
 def api_update(post_id: int, body: PostPatch):
-    if not db.update_post(post_id, body.title, body.content):
+    clean = _check(body.model_dump(exclude_none=True), partial=True)
+    if not clean:
+        raise HTTPException(422, ["수정할 항목이 없습니다."])
+    if not db.update_post(post_id, clean):
         raise HTTPException(404, "post not found")
     return _post_or_404(post_id)
 
@@ -215,6 +310,8 @@ def api_delete(post_id: int):
 
 @app.post("/api/posts/{post_id}/comments", status_code=201, dependencies=[Depends(require_token)])
 def api_comment(post_id: int, body: CommentIn):
-    if db.add_comment(post_id, body.author.strip() or "익명", body.content.strip()) is None:
+    if not body.content.strip():
+        raise HTTPException(422, ["댓글 내용이 비어 있습니다."])
+    if db.add_comment(post_id, body.author.strip()[:30] or "익명", body.content.strip()[:2000]) is None:
         raise HTTPException(404, "post not found")
     return _post_or_404(post_id)

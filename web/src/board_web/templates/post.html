@@ -1,21 +1,41 @@
 {% extends "base.html" %}
-{% block title %}{{ post.title }} - 게시판{% endblock %}
+{% block title %}{{ post.title }} - 서비스 쇼케이스{% endblock %}
 {% block content %}
 <article class="post">
   <h1>{{ post.title }}</h1>
   <div class="meta muted">
-    <span>{{ post.author }}</span>
+    <span>저자 <strong class="ink">{{ post.author }}</strong></span>
     <span>{{ post.created_at | dt }}</span>
     {% if post.updated_at != post.created_at %}<span>(수정 {{ post.updated_at | dt }})</span>{% endif %}
     <span>조회 {{ post.views }}</span>
   </div>
-  <div class="body">{{ post.content }}</div>
+
+  <div class="video">
+    {% if video and video.kind == 'iframe' %}
+      <iframe src="{{ video.src }}" title="{{ post.title }} 데모 영상" loading="lazy"
+              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+    {% elif video and video.kind == 'video' %}
+      <video src="{{ video.src }}" controls preload="metadata"></video>
+    {% else %}
+      <a class="video-link" href="{{ post.demo_url }}" target="_blank" rel="noopener noreferrer">▶ 데모 영상 보기 ↗</a>
+    {% endif %}
+  </div>
+
+  <dl class="links">
+    <div><dt>배포 링크</dt><dd><a href="{{ post.deploy_url }}" target="_blank" rel="noopener noreferrer">{{ post.deploy_url | host }} ↗</a></dd></div>
+    <div><dt>GitHub</dt><dd><a href="{{ post.github_url }}" target="_blank" rel="noopener noreferrer">{{ post.github_url | host }} ↗</a></dd></div>
+    <div><dt>데모 영상</dt><dd><a href="{{ post.demo_url }}" target="_blank" rel="noopener noreferrer">{{ post.demo_url | host }} ↗</a></dd></div>
+  </dl>
+
+  <h2 class="section">설명</h2>
+  <div class="body">{{ post.description }}</div>
+
   <div class="actions">
     <a class="btn ghost" href="/">목록</a>
     <a class="btn ghost" href="/posts/{{ post.id }}/edit">수정</a>
     <details id="delete" class="delete" {% if error %}open{% endif %}>
       <summary class="btn danger">삭제</summary>
-      <form method="post" action="/posts/{{ post.id }}/delete" onsubmit="return confirm('이 글을 삭제할까요?')">
+      <form method="post" action="/posts/{{ post.id }}/delete" onsubmit="return confirm('이 서비스 소개를 삭제할까요?')">
         <input name="password" type="password" required placeholder="비밀번호">
         <button class="btn danger">삭제 확인</button>
       </form>
@@ -35,7 +55,7 @@
   <form class="comment-form" method="post" action="/posts/{{ post.id }}/comments">
     <input name="author" placeholder="이름 (비우면 익명)" maxlength="30">
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <textarea name="content" rows="3" maxlength="2000" placeholder="댓글을 입력하세요" required></textarea>
+    <textarea name="content" rows="3" maxlength="2000" placeholder="써 본 소감이나 피드백을 남겨 주세요" required></textarea>
     <button class="btn">댓글 등록</button>
   </form>
 </section>
