@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 DEFAULT_URL = "https://board-psi-cyan.vercel.app"
 DATA_DIR = Path(os.environ.get("SHOWCASE_DATA_DIR") or Path.home() / ".showcase-board")
@@ -405,6 +405,13 @@ def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
     fields.update(collect_fields(a))
 
     missing = [k for k in FIELDS if not fields.get(k)]
+    if "demo_url" in missing:
+        target = fields.get("deploy_url") or "<배포 링크>"
+        print("! 데모 영상이 없으면 먼저 녹화하세요:\n"
+              f"    showcase record {target} -o demo.webm               (자동 둘러보기)\n"
+              f"    showcase record {target} --interactive -o demo.webm (직접 시연)\n"
+              "  그다음 YouTube '일부 공개' 링크를 쓰거나 showcase upload-demo demo.webm 으로 주소를 받으세요.",
+              file=sys.stderr)
     if missing and interactive() and not a.yes:
         print("빈 항목을 채워 주세요(모르는 값은 지어내지 말고 확인해서 넣으세요).")
         for k in missing:
@@ -568,6 +575,191 @@ def cmd_config(ctx: Ctx, a: argparse.Namespace) -> None:
         print(f"{fit(k, 22)}{v}")
 
 
+# ---------- 데모 영상: 녹화와 올리기 ----------
+
+RECORD_HINT = ('녹화에는 playwright가 필요합니다. 이렇게 실행하세요:\n'
+               '  uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" --with playwright showcase record <주소>\n'
+               '또는 설치해 둔 CLI에 추가: uv tool install --with playwright "git+https://github.com/shain1912/board#subdirectory=cli"')
+
+
+def launch_browser(p, headless: bool):
+    """이미 깔린 Chrome·Edge를 먼저 쓰고(내려받기 없음), 없으면 Playwright Chromium."""
+    errors = []
+    for channel in ("chrome", "msedge", None):
+        try:
+            return p.chromium.launch(channel=channel, headless=headless) if channel else p.chromium.launch(headless=headless)
+        except Exception as e:  # noqa: BLE001 - 다음 브라우저로
+            errors.append(f"{channel or 'chromium'}: {str(e).splitlines()[0]}")
+    raise CliError("브라우저를 열 수 없습니다. Chrome이나 Edge를 설치하거나 'uvx playwright install chromium'을 실행하세요.\n  "
+                   + "\n  ".join(errors))
+
+
+def auto_tour(page, url: str, seconds: float, shot) -> None:
+    """첫 화면 → 천천히 스크롤 → 같은 사이트의 주요 페이지 몇 개 → 첫 화면."""
+    from urllib.parse import urljoin, urlparse
+    import time
+
+    deadline = time.monotonic() + seconds
+    origin = urlparse(url).netloc
+
+    def scroll_through(share: float) -> None:
+        end = time.monotonic() + share
+        height = page.evaluate("document.documentElement.scrollHeight - innerHeight")
+        steps = max(1, int(share / 0.35))
+        for i in range(1, steps + 1):
+            if time.monotonic() > min(end, deadline):
+                break
+            page.evaluate(f"window.scrollTo({{top: {height} * {i} / {steps}, behavior: 'smooth'}})")
+            page.wait_for_timeout(350)
+        page.evaluate("window.scrollTo({top: 0, behavior: 'smooth'})")
+        page.wait_for_timeout(600)
+
+    page.wait_for_timeout(1800)
+    shot("첫 화면")
+    scroll_through(seconds * 0.3)
+    skip = re.compile(r"log ?out|sign ?out|로그아웃|delete|삭제|remove|탈퇴|/api/|\.(zip|pdf|png|jpe?g)$", re.I)
+    hrefs = page.eval_on_selector_all("a[href]", "els => els.map(a => [a.getAttribute('href'), a.textContent.trim()])")
+    seen, targets = {urlparse(url).path or "/"}, []
+    for href, text in hrefs:
+        full = urljoin(page.url, href or "")
+        u = urlparse(full)
+        if u.netloc != origin or u.scheme not in ("http", "https") or skip.search(full + " " + text):
+            continue
+        if (u.path or "/") not in seen:
+            seen.add(u.path or "/")
+            targets.append(full.split("#")[0])
+    # 콘텐츠 페이지를 먼저, 입력 폼(등록·로그인·가입)은 나중에
+    form_like = re.compile(r"new|create|edit|sign ?(in|up)|log ?in|register|등록|가입|로그인|작성", re.I)
+    targets.sort(key=lambda t: bool(form_like.search(t)))
+    for target in targets[:3]:
+        if time.monotonic() > deadline - 4:
+            break
+        try:
+            page.goto(target, wait_until="load", timeout=15000)
+        except Exception:  # noqa: BLE001 - 열리지 않는 페이지는 건너뜀
+            continue
+        page.wait_for_timeout(1500)
+        shot(urlparse(target).path)
+        scroll_through(min(5, max(1, deadline - time.monotonic() - 3)))
+    if page.url.rstrip("/") != url.rstrip("/"):
+        page.goto(url, wait_until="load")
+    page.wait_for_timeout(max(800, int((deadline - time.monotonic()) * 1000)))
+
+
+def cmd_record(ctx: Ctx, a: argparse.Namespace) -> None:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise CliError(RECORD_HINT) from None
+    import tempfile
+
+    if not re.match(r"^https?://", a.target):
+        raise CliError("녹화할 주소는 http(s)://로 시작해야 합니다.")
+    out = Path(a.output).resolve()
+    if out.suffix.lower() != ".webm":
+        raise CliError("녹화 파일은 .webm으로 저장합니다(게시판에서 바로 재생됩니다). 예) -o demo.webm")
+    frames = out.with_name(out.stem + "-frames")
+    frames.mkdir(parents=True, exist_ok=True)
+    for old in frames.glob("*.png"):
+        old.unlink()
+    size = {"width": a.width, "height": a.height}
+    headless = not a.interactive or bool(os.environ.get("SHOWCASE_RECORD_HEADLESS"))
+
+    with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
+        browser = launch_browser(p, headless=headless)
+        context = browser.new_context(viewport=size, record_video_dir=tmp, record_video_size=size, locale="ko-KR")
+        page = context.new_page()
+        count = 0
+
+        def shot(label: str) -> None:
+            nonlocal count
+            count += 1
+            name = re.sub(r"[^\w가-힣-]+", "-", label).strip("-") or "page"
+            page.screenshot(path=frames / f"{count:02d}-{name}.png")
+
+        try:
+            page.goto(a.target, wait_until="load", timeout=30000)
+        except Exception as e:  # noqa: BLE001
+            context.close(); browser.close()
+            raise CliError(f"주소를 열 수 없습니다: {a.target} ({str(e).splitlines()[0]})") from None
+        if a.interactive:
+            print("녹화 중입니다. 브라우저 창에서 서비스를 시연하세요.\n다 되면 여기서 Enter를 누르세요(창을 닫지 마세요).",
+                  file=sys.stderr)
+            shot("시작")
+            try:
+                input()
+            except EOFError:
+                pass
+            try:
+                shot("끝")
+            except Exception:  # noqa: BLE001 - 사용자가 창을 닫은 경우
+                pass
+        else:
+            print(f"{a.target} 을(를) {a.seconds:g}초 동안 둘러보며 녹화합니다…", file=sys.stderr)
+            auto_tour(page, a.target, a.seconds, shot)
+            shot("마지막")
+        video = page.video
+        try:
+            context.close()
+        except Exception:  # noqa: BLE001
+            pass
+        src = Path(video.path()) if video else None
+        browser.close()
+        if not src or not src.exists() or src.stat().st_size == 0:
+            raise CliError("영상이 저장되지 않았습니다. 다시 시도하세요.")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), out)
+
+    info = {"video": str(out), "size_mb": round(out.stat().st_size / 1e6, 2), "frames": str(frames),
+            "frame_count": len(list(frames.glob("*.png")))}
+    if ctx.json:
+        return emit_json(info)
+    print(f"녹화했습니다: {out} ({info['size_mb']} MB)")
+    print(f"장면 캡처 {info['frame_count']}장: {frames}  ← 빈 화면이나 오류가 찍히지 않았는지 확인하세요")
+    print("다음: YouTube에 '일부 공개'로 올려 링크를 쓰거나, showcase upload-demo " + out.name + " 로 GitHub 릴리스에 올리세요.")
+
+
+def cmd_upload_demo(ctx: Ctx, a: argparse.Namespace) -> None:
+    from urllib.parse import quote
+
+    file = Path(a.file)
+    if not file.is_file():
+        raise CliError(f"파일이 없습니다: {file}")
+    if file.suffix.lower() not in (".mp4", ".webm"):
+        raise CliError("게시판에서 바로 재생되도록 .mp4나 .webm 파일만 올립니다.")
+    if not shutil.which("gh"):
+        raise CliError("GitHub CLI(gh)가 필요합니다: https://cli.github.com 설치 후 gh auth login")
+    if a.repo:
+        repo = a.repo.removeprefix("https://github.com/").strip("/")
+    else:
+        gh_url = normalize_github(run(["git", "remote", "get-url", "origin"], Path.cwd()))
+        if not gh_url:
+            raise CliError("현재 폴더의 GitHub 저장소를 찾지 못했습니다. --repo owner/name 으로 알려 주세요.")
+        repo = gh_url.removeprefix("https://github.com/")
+    asset = re.sub(r"\s+", ".", file.name)
+    url = f"https://github.com/{repo}/releases/download/{quote(a.tag)}/{quote(asset)}"
+    mb = file.stat().st_size / 1e6
+    if not confirm(f"{file.name}({mb:.1f} MB)을 {repo} 저장소의 GitHub 릴리스 '{a.tag}'에 올릴까요? 누구나 볼 수 있게 공개됩니다.", a.yes):
+        raise CliError("취소했습니다.")
+
+    def gh(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["gh", *args, "-R", repo], capture_output=True, text=True, encoding="utf-8")
+
+    if gh("release", "view", a.tag).returncode == 0:
+        r = gh("release", "upload", a.tag, f"{file}#{asset}", "--clobber")
+    else:
+        r = gh("release", "create", a.tag, f"{file}#{asset}", "--title", "Demo video",
+               "--notes", "서비스 쇼케이스 데모 영상 (showcase upload-demo)")
+    if r.returncode != 0:
+        raise CliError(f"gh 실패: {(r.stderr or r.stdout).strip()[:500]}")
+    with link_client() as client:
+        ok, code = check_link(client, url)
+    if ctx.json:
+        return emit_json({"url": url, "reachable": ok, "status": code})
+    print(f"올렸습니다: {url}" + ("" if ok else f"  (아직 열리지 않습니다: {code})"))
+    print("이 주소를 데모 영상으로 쓰세요. 예) showcase post --from-repo --demo " + url)
+
+
 # ---------- 인자 ----------
 
 def add_field_options(p: argparse.ArgumentParser) -> None:
@@ -591,6 +783,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="showcase",
         description="서비스 쇼케이스 게시판 CLI. 글 하나 = 웹 서비스 하나이며 서비스 이름·저자·설명·GitHub·배포 링크·데모 영상이 모두 필수입니다.",
         epilog="예) showcase post --from-repo   (지금 저장소 정보로 채워서 올리기)\n"
+               "    showcase record https://내-서비스.vercel.app   (데모 영상 녹화)\n"
                "    showcase list -q 날씨\n    showcase check --all\n\n"
                "관리자 토큰은 환경변수 BOARD_API_TOKEN으로 줍니다.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -640,6 +833,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("ids", nargs="*", type=int, help="글 번호 (생략하면 이 컴퓨터에서 올린 글)")
     p.add_argument("--all", action="store_true", help="게시판의 모든 글")
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("record", parents=[common], help="배포된 서비스를 녹화해 데모 영상(.webm) 만들기",
+                       description="기본은 헤드리스 브라우저가 자동으로 둘러보며 녹화합니다. --interactive는 창을 띄워 직접 시연합니다. "
+                                   "playwright가 필요합니다(uvx ... --with playwright showcase record).")
+    p.add_argument("target", metavar="URL", help="녹화할 주소 (보통 배포 링크)")
+    p.add_argument("-o", "--output", default="demo.webm", help="저장할 파일 (기본 demo.webm, 장면 캡처는 demo-frames/)")
+    p.add_argument("--interactive", action="store_true", help="브라우저 창을 띄워 직접 시연하고 Enter로 끝내기")
+    p.add_argument("--seconds", type=float, default=30, help="자동 둘러보기 길이 (기본 30초)")
+    p.add_argument("--width", type=int, default=1280)
+    p.add_argument("--height", type=int, default=720)
+    p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("upload-demo", parents=[common], help="영상 파일을 GitHub 릴리스에 올리고 재생 주소 받기")
+    p.add_argument("file", help=".webm 또는 .mp4 파일")
+    p.add_argument("--repo", help="owner/name (기본: 현재 폴더의 origin)")
+    p.add_argument("--tag", default="showcase-demo", help="릴리스 태그 (기본 showcase-demo)")
+    p.add_argument("-y", "--yes", action="store_true", help="확인 없이 올리기")
+    p.set_defaults(func=cmd_upload_demo)
 
     p = sub.add_parser("open", parents=[common], help="브라우저로 열기")
     p.add_argument("id", type=int, nargs="?")

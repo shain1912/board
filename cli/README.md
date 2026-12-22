@@ -31,6 +31,8 @@ uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" showcase li
 | `showcase delete <번호>` | 삭제(확인 후) | 삭제 팝업, `delete_post` |
 | `showcase comment <번호> "내용"` | 댓글 | 댓글 폼, `add_comment` |
 | `showcase check [번호...] [--all]` | 배포·GitHub·데모 영상 링크가 열리는지 점검. 깨진 링크가 있으면 종료 코드 1 | `showcase:update`의 링크 점검 |
+| `showcase record <주소> [--interactive] [-o demo.webm]` | 배포된 서비스를 녹화해 데모 영상 만들기 | 데모 영상이 없을 때 |
+| `showcase upload-demo <파일>` | 영상을 서비스 저장소의 GitHub 릴리스에 올리고 재생 주소 받기 | 데모 영상 주소 |
 | `showcase open [번호]` | 브라우저로 열기 | |
 | `showcase config [set\|unset <키> <값>]` | 설정 보기·바꾸기 | 플러그인 Configure |
 
@@ -69,6 +71,26 @@ showcase post -y \
   --github https://github.com/me/weather --deploy https://weather.vercel.app \
   --demo https://youtu.be/xxxxxxxxxxx --description-file intro.txt
 ```
+
+## 데모 영상이 없을 때
+
+영상이 없다고 멈출 필요는 없습니다. 배포된 서비스를 녹화해서 바로 만들 수 있습니다. 녹화에는 playwright가 필요해서 `--with playwright`를 붙입니다. 이미 깔린 Chrome이나 Edge를 쓰므로 브라우저를 따로 내려받지 않습니다.
+
+```bash
+# 자동: 헤드리스 브라우저가 첫 화면, 스크롤, 주요 페이지를 30초 동안 둘러보며 녹화
+uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" --with playwright \
+  showcase record https://내-서비스.vercel.app -o demo.webm
+
+# 직접 시연: 브라우저 창이 열리면 조작하고, 끝나면 터미널에서 Enter
+uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" --with playwright \
+  showcase record https://내-서비스.vercel.app --interactive -o demo.webm
+```
+
+녹화가 끝나면 `demo.webm`과 장면 캡처 폴더 `demo-frames/`가 생깁니다. 캡처를 보고 빈 화면이나 오류가 찍히지 않았는지 확인하세요.
+
+영상은 다음 중 한 곳에 올립니다.
+- YouTube에 '일부 공개'로 올리기. 목록에 썸네일이 나옵니다.
+- `showcase upload-demo demo.webm`: 현재 저장소에 `showcase-demo` GitHub 릴리스를 만들어 올리고, 재생 주소를 알려 줍니다. `gh` 로그인이 필요하고, 영상은 공개됩니다. .webm·.mp4 주소는 게시판에서 바로 재생되고, 목록 카드에는 첫 장면이 나옵니다.
 
 ## 비밀번호
 
