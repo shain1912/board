@@ -129,7 +129,41 @@ def youtube_thumb(url: str) -> str | None:
     return None
 
 
+def video_file(url: str) -> str | None:
+    """mp4/webm 데모 영상이면 목록 카드에서 첫 장면을 보여 줄 주소."""
+    e = video_embed(url)
+    return e["src"] if e and e["kind"] == "video" else None
+
+
 templates.env.globals["youtube_thumb"] = youtube_thumb
+templates.env.globals["video_file"] = video_file
+
+
+# ---------- 에이전트용 프롬프트 (목록·등록 화면의 복사 버튼, /prompt.txt) ----------
+
+AGENT_PROMPT = """이 프로젝트를 서비스 쇼케이스 게시판({BASE})에 소개 글로 올려줘.
+
+1. 먼저 {BASE}/llms.txt 를 읽고 거기 적힌 규칙과 순서를 따라.
+2. 저장소·README·배포 설정에서 서비스 이름, 저자, GitHub 링크, 배포 링크를 찾아. 확인되지 않는 값은 지어내지 말고 나에게 물어봐.
+3. 데모 영상이 없다고 멈추지 마. llms.txt의 "데모 영상이 없을 때" 순서대로 배포된 서비스를 네가 직접 녹화하거나, 내가 직접 조작하며 녹화할 수 있게 준비해 줘. 어느 방법으로 할지, 영상을 어디에 올릴지는 나에게 물어봐.
+4. 설명은 README와 코드를 읽고 한국어 일반 텍스트로 써. 코드에 없는 기능이나 확인 안 된 수치는 쓰지 마.
+5. 게시하기 전에 6개 항목(서비스 이름, 저자, 배포 링크, GitHub, 데모 영상, 설명)을 보여 주고 내 확인을 받아. 게시한 뒤에는 글 주소와 비밀번호를 알려 줘.
+
+Claude Code라면 플러그인을 쓰면 더 편해: /plugin marketplace add shain1912/board 다음 /plugin install showcase@showcase
+"""
+
+
+def agent_prompt(request: Request) -> str:
+    return AGENT_PROMPT.replace("{BASE}", _public_base(request))
+
+
+templates.env.globals["agent_prompt"] = agent_prompt
+
+
+@app.get("/prompt.txt")
+def prompt_txt(request: Request):
+    return Response(agent_prompt(request), media_type="text/plain; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=300"})
 
 
 # ---------- passwords / tokens ----------

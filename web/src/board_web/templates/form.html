@@ -5,6 +5,7 @@
 {% if errors %}
 <ul class="error">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
 {% endif %}
+{% if not post %}{% include "_agent_prompt.html" %}{% endif %}
 <form class="editor" method="post" action="{{ '/posts/%d/edit' % post.id if post else '/posts' }}">
   <p class="muted note">모든 항목이 필수입니다.</p>
   <div class="row">
@@ -13,7 +14,8 @@
   </div>
   <label>배포 링크 <input name="deploy_url" type="url" required maxlength="500" value="{{ d.deploy_url or '' }}" placeholder="https://my-service.vercel.app"></label>
   <label>GitHub 링크 <input name="github_url" type="url" required maxlength="500" value="{{ d.github_url or '' }}" placeholder="https://github.com/사용자/저장소"></label>
-  <label>데모 영상 <input name="demo_url" type="url" required maxlength="500" value="{{ d.demo_url or '' }}" placeholder="https://youtu.be/... (YouTube·Vimeo는 바로 재생)"></label>
+  <label>데모 영상 <input name="demo_url" type="url" required maxlength="500" value="{{ d.demo_url or '' }}" placeholder="https://youtu.be/... (YouTube·Vimeo·.mp4·.webm은 바로 재생)"></label>
+  {% if not post %}<p class="muted hint">영상이 없나요? 위 프롬프트를 에이전트에 붙여 넣으면 서비스를 녹화해 줍니다. 직접 녹화하려면 Windows는 <kbd>Win</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>, macOS는 <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd>로 녹화한 뒤 YouTube에 '일부 공개'로 올려 링크를 넣으세요.</p>{% endif %}
   <label>설명 <textarea name="description" rows="12" required maxlength="10000"
     placeholder="어떤 문제를 푸는 서비스인지, 주요 기능, 사용한 기술, 써 보는 방법을 적어 주세요.">{{ d.description or '' }}</textarea></label>
   {% if not post %}<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">{% endif %}

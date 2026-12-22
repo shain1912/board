@@ -5,6 +5,8 @@
   <p class="muted">모든 서비스는 GitHub 저장소, 데모 영상, 배포 링크, 저자, 설명을 함께 올립니다.</p>
 </section>
 
+{% if not q and page == 1 %}{% include "_agent_prompt.html" %}{% endif %}
+
 <div class="toolbar">
   <span class="muted">{% if q %}"{{ q }}" 검색 결과 {% endif %}총 {{ total }}개</span>
   <form class="search" method="get" action="/">
@@ -19,7 +21,9 @@
   <article class="card">
     <a class="thumb" href="/posts/{{ p.id }}">
       {% set t = youtube_thumb(p.demo_url) %}
+      {% set v = video_file(p.demo_url) %}
       {% if t %}<img src="{{ t }}" alt="{{ p.title }} 데모 영상 썸네일" loading="lazy">
+      {% elif v %}<video src="{{ v }}#t=1" muted playsinline preload="metadata" aria-label="{{ p.title }} 데모 영상 첫 장면"></video>
       {% else %}<span class="thumb-ph">▶ 데모 영상</span>{% endif %}
     </a>
     <div class="card-body">

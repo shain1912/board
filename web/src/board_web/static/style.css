@@ -107,3 +107,20 @@ input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent
   .editor .row, .links { grid-template-columns: 1fr; }
   .post, .comments, .editor { padding: 18px; }
 }
+
+/* 코딩 에이전트에게 맡기기 */
+.agent { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: stretch;
+  background: #141a2e; color: #e8ecf8; border-radius: 14px; padding: 22px 24px; margin-bottom: 24px; }
+.agent h2 { font-size: 19px; margin: 0 0 6px; color: #fff; }
+.agent p { word-break: keep-all; margin: 0 0 14px; color: #b9c2dc; font-size: 14px; line-height: 1.6; }
+.agent-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.agent-actions .muted { color: #9aa5c4; font-size: 13px; }
+.agent .btn.copy { background: #fff; color: #141a2e; border-color: #fff; font-weight: 700; min-height: 40px; }
+.agent .btn.copy.done { background: #b2f2bb; border-color: #b2f2bb; }
+.agent-prompt { margin: 0; background: #0b1020; border: 1px solid #2a3352; border-radius: 10px; padding: 12px 14px;
+  font: 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, "Malgun Gothic", monospace; color: #cfd7ee;
+  white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; max-height: 210px; overflow: auto; }
+.thumb video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+.hint { word-break: keep-all; font-size: 13px; margin: -6px 0 14px; }
+kbd { font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; }
+@media (max-width: 760px) { .agent { grid-template-columns: 1fr; } }
