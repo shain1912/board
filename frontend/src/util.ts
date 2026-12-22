@@ -8,6 +8,6 @@ export const host = (u: string) => u.replace(/^[a-z]+:\/\//i, "").replace(/^www\
 
 export function useTitle(title?: string) {
   useEffect(() => {
-    document.title = title ? `${title} - 서비스 쇼케이스` : "서비스 쇼케이스";
+    document.title = title ? `${title} - 프로젝트 게시판` : "프로젝트 게시판";
   }, [title]);
 }

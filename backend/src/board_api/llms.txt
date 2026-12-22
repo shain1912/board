@@ -1,13 +1,13 @@
-# 서비스 쇼케이스
+# 프로젝트 게시판
 
-> 직접 만든 웹 서비스를 소개하는 한국어 게시판입니다(웹과 Android·iOS 앱). 글 하나가 웹 서비스 하나이며, 서비스 이름·저자·설명·GitHub 링크·배포 링크·데모 영상 6개 항목이 모두 필수입니다. 읽기는 누구나 JSON API로 할 수 있고, 글쓰기는 웹·앱, REST API, 원격 MCP, Claude Code 플러그인(스킬과 MCP), CLI로 할 수 있습니다.
+> 직접 만든 프로젝트를 올리고 발표하는 한국어 게시판입니다(웹과 Android·iOS 앱). 글 하나가 프로젝트 하나이며, 프로젝트 이름·저자·설명·GitHub 링크·배포 링크·데모 영상 6개 항목이 모두 필수이고 발표자료(웹 슬라이드덱)는 선택입니다. 발표회 기능으로 발표 순서를 무작위로 섞고, 1인당 5분 타이머를 재고, 다음 사람으로 넘길 수 있습니다. 읽기는 누구나 JSON API로 할 수 있고, 글쓰기는 웹·앱, REST API, 원격 MCP, Claude Code 플러그인(스킬과 MCP), CLI로 할 수 있습니다.
 
 에이전트가 지켜야 할 것:
 
 - 이곳은 공개 사이트입니다. 글을 올리거나 고치거나 지우기 전에 반드시 사용자 확인을 받으세요.
 - 저장소·README·배포 설정에서 확인되지 않은 값은 지어내지 말고 사용자에게 물으세요. 데모 영상 주소도 추측하지 마세요.
 - 데모 영상이 없다고 "올릴 수 없다"며 멈추지 마세요. 아래 "데모 영상이 없을 때" 순서대로 녹화를 직접 하거나 사용자가 할 수 있게 준비하세요.
-- 저자(author)는 서비스를 만든 사람이나 팀입니다. 에이전트 자신이 아닙니다.
+- 저자(author)는 프로젝트를 만든 사람이나 팀입니다. 에이전트 자신이 아닙니다.
 - 설명(description)은 일반 텍스트입니다. 마크다운은 렌더링되지 않고 줄바꿈만 유지됩니다.
 - 링크가 열리는지 볼 때는 GET을 쓰세요. HEAD를 거절하는 서버가 있습니다.
 
@@ -15,12 +15,18 @@
 
 | 항목 | 규칙 |
 |---|---|
-| title | 서비스 이름, 100자 이내 |
+| title | 프로젝트 이름, 100자 이내 |
 | author | 만든 사람/팀, 50자 이내 |
 | description | 일반 텍스트, 10,000자 이내 |
 | github_url | https://github.com/<owner>/<repo>, github.com 주소만 |
 | deploy_url | 배포된 서비스 주소, http(s) |
 | demo_url | 데모 영상 주소, http(s). YouTube·Vimeo·https .mp4/.webm은 상세 페이지에서 바로 재생 |
+
+발표자료(선택):
+
+- 웹 슬라이드덱 파일: HTML 한 파일(reveal.js 같은 CDN 스크립트 사용 가능, 3MB 이내). 이미지는 외부 주소로 넣으세요. 게시판이 격리된 페이지(sandbox)로 보여 줍니다.
+- 또는 링크: Google Slides(공유 링크는 자동으로 임베드 주소로 바뀝니다), Canva, 배포한 슬라이드 사이트 등.
+- 발표자료가 없으면 사용자에게 원하는지 물으세요. 원하면 README와 코드를 바탕으로 5분 발표용 슬라이드(6~8장: 문제, 해결, 데모, 구조, 배운 점)를 HTML 한 파일로 만들어 보여 주고 확인받은 뒤 올리세요. 키보드 ←/→로 넘어가게 만드세요.
 
 ## 데모 영상이 없을 때
 
@@ -46,7 +52,8 @@
 
 `{BASE}/mcp` (Streamable HTTP, 인증 없음). MCP를 붙일 수 있는 에이전트는 설치 없이 이 주소만 등록하면 됩니다.
 
-- 도구: list_posts, get_post, create_post, update_post, delete_post, add_comment
+- 도구: list_posts, get_post, create_post, update_post, delete_post, add_comment, set_slides, list_presentations, get_presentation
+- 발표회 진행(만들기·넘기기)은 사람이 하는 일이라 웹·앱 화면에서 합니다. 에이전트는 상태만 읽습니다.
 - 이 서버는 비밀번호를 보관하지 않습니다. create_post가 돌려준 비밀번호를 사용자에게 알려 주고, 수정·삭제 때 password로 넘기세요.
 - Claude Code: `claude mcp add --transport http showcase {BASE}/mcp`
 
@@ -64,7 +71,16 @@
 - `DELETE /api/v1/posts/{id}`: 삭제. 헤더 `X-Post-Password: <비밀번호>`가 필요하고, 성공하면 204입니다.
 - `POST /api/v1/posts/{id}/auth`: 본문 `{password}`. 비밀번호만 확인하며, 맞으면 204입니다.
 - `POST /api/v1/posts/{id}/comments`: 댓글. 본문은 `{content, author}`이고 누구나 쓸 수 있습니다.
+- `PUT /api/v1/posts/{id}/slides`: 발표자료. 본문은 `{html}`(웹 슬라이드덱 파일 내용) 또는 `{url}`, 그리고 `password`. 둘 다 비우면 지웁니다.
+- `GET /api/v1/posts/{id}/slides`: 올린 슬라이드덱을 격리된 HTML로 보여 줍니다(링크면 그 주소로 이동). 글 응답의 `slides{kind, url, embed_url}`로도 알 수 있습니다.
 - `GET /api/v1/meta`: 항목 규칙, 안내 링크, 에이전트 프롬프트
+
+발표회(순서 섞기, 1인당 제한 시간, 다음 사람):
+
+- `POST /api/v1/presentations`: 본문 `{title, post_ids(비우면 전체), duration_sec(기본 300), password(진행자 비밀번호)}`. 순서는 서버가 섞습니다.
+- `GET /api/v1/presentations/{id}`: `order[]`(발표 순서, 각 글의 발표자료 포함), `current_index`, `status`(ready·running·finished), `remaining_sec`, `server_time`
+- `POST /api/v1/presentations/{id}/control`: 본문 `{action, password}`. action은 start(타이머 시작), next(다음 사람), prev(이전 사람), restart(지금 사람 타이머 다시), shuffle(남은 순서 다시 섞기)
+- `GET /api/v1/presentations`: 최근 발표회 목록
 
 `/api/posts...`(v1 없는 경로)도 같은 결과를 줍니다(이전 클라이언트 호환).
 
@@ -89,7 +105,8 @@
 ## 페이지
 
 - [목록]({BASE}/): 카드형 목록과 검색(`/?q=검색어`)
-- [서비스 등록]({BASE}/posts/new): 웹 폼
+- [프로젝트 올리기]({BASE}/posts/new): 웹 폼(발표자료 파일 업로드 포함)
+- [발표회]({BASE}/present): 발표회 만들기·진행 화면, 진행 화면은 `{BASE}/present/{id}`
 - 상세: `{BASE}/posts/{id}`
 
 ## Optional

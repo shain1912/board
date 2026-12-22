@@ -1,6 +1,6 @@
 # showcase 플러그인
 
-[서비스 쇼케이스 게시판](https://board-psi-cyan.vercel.app)에 Claude Code에서 바로 서비스 소개 글을 올리고, 고치고, 둘러보는 플러그인입니다.
+[프로젝트 게시판 게시판](https://board-psi-cyan.vercel.app)에 Claude Code에서 바로 서비스 소개 글을 올리고, 고치고, 둘러보는 플러그인입니다.
 
 ## 설치
 

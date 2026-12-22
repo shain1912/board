@@ -30,7 +30,8 @@ def test_initialize_and_tools(client):
     info = init(client)["result"]
     assert info["serverInfo"]["name"] == "showcase-board"
     names = {t["name"] for t in rpc(client, "tools/list")["result"]["tools"]}
-    assert names == {"list_posts", "get_post", "create_post", "update_post", "delete_post", "add_comment"}
+    assert names == {"list_posts", "get_post", "create_post", "update_post", "delete_post", "add_comment",
+                     "set_slides", "list_presentations", "get_presentation"}
 
 
 def test_full_flow(client):

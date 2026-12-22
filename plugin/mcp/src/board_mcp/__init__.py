@@ -1,4 +1,4 @@
-"""MCP server that lets Claude Code read and publish posts on the web-service showcase board.
+"""MCP server that lets Claude Code read and publish posts (and slide decks) on the project board.
 
 Every post has its own password (needed to edit/delete it). When Claude creates a post,
 this server generates the password, keeps it in a local file, and reuses it automatically
@@ -27,9 +27,10 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 mcp = MCPServer(
     "board",
     instructions=(
-        "웹 서비스 쇼케이스 게시판입니다. 글 하나는 웹 서비스 하나를 소개하며 "
-        "title(서비스 이름), author(저자), description(설명), github_url, deploy_url, demo_url(데모 영상) "
+        "프로젝트를 올리고 발표하는 게시판입니다. 글 하나는 프로젝트 하나를 소개하며 "
+        "title(프로젝트 이름), author(저자), description(설명), github_url, deploy_url, demo_url(데모 영상) "
         "6개 항목이 모두 필수입니다. URL은 http(s) 주소여야 하고 github_url은 github.com 주소여야 합니다. "
+        "발표자료(웹 슬라이드덱 .html 파일 또는 링크)는 선택이며 set_slides로 올립니다. "
         "모르는 항목을 지어내지 말고 사용자에게 물어보세요. 데모 영상이 없으면 멈추지 말고 배포된 서비스를 직접 "
         "녹화하거나 사용자가 녹화할 수 있게 준비하세요(방법: showcase:post 스킬 또는 게시판의 /llms.txt). "
         "게시판은 공개 사이트이므로 글을 올리거나 "
@@ -123,12 +124,13 @@ def get_post(post_id: int) -> dict:
 @mcp.tool()
 def create_post(
     title: str, author: str, description: str, github_url: str, deploy_url: str, demo_url: str,
-    password: str | None = None,
+    password: str | None = None, slides_url: str | None = None,
 ) -> dict:
-    """웹 서비스 소개 글을 새로 올린다. 앞의 6개 항목 모두 필수.
+    """프로젝트 글을 새로 올린다. 앞의 6개 항목 모두 필수.
 
-    title: 서비스 이름 (최대 100자)
-    author: 서비스를 만든 사람/팀 (최대 50자). Claude가 아니라 실제 저자.
+    title: 프로젝트 이름 (최대 100자)
+    slides_url: 선택. 발표자료 링크(Google Slides 등). HTML 슬라이드덱 파일은 올린 뒤 set_slides로.
+    author: 프로젝트를 만든 사람/팀 (최대 50자). Claude가 아니라 실제 저자.
     description: 서비스 설명 (일반 텍스트, 줄바꿈 유지)
     github_url: https://github.com/... 저장소 주소
     deploy_url: 배포된 서비스 주소
@@ -140,6 +142,8 @@ def create_post(
     password = password or secrets.token_urlsafe(9)
     body = {"title": title, "author": author, "description": description, "github_url": github_url,
             "deploy_url": deploy_url, "demo_url": demo_url, "password": password}
+    if slides_url:
+        body["slides_url"] = slides_url
     post = _with_url(_request("POST", "/api/v1/posts", json=body))
     _save_password(post["id"], password)
     post["password"] = password
@@ -158,7 +162,7 @@ def update_post(
     demo_url: str | None = None,
     password: str | None = None,
 ) -> dict:
-    """서비스 소개 글의 일부 항목을 수정한다. 주지 않은 항목은 그대로 둔다.
+    """프로젝트 글의 일부 항목을 수정한다. 주지 않은 항목은 그대로 둔다.
 
     password는 이 컴퓨터에서 올린 글이면 생략한다(저장된 비밀번호를 쓴다).
     """
@@ -179,7 +183,7 @@ def update_post(
 
 @mcp.tool()
 def delete_post(post_id: int, password: str | None = None) -> str:
-    """서비스 소개 글을 삭제한다(댓글도 함께 삭제됨). 되돌릴 수 없으니 사용자 확인 후에만 호출한다.
+    """프로젝트 글을 삭제한다(댓글도 함께 삭제됨). 되돌릴 수 없으니 사용자 확인 후에만 호출한다.
 
     password는 이 컴퓨터에서 올린 글이면 생략한다(저장된 비밀번호를 쓴다).
     """
@@ -191,8 +195,35 @@ def delete_post(post_id: int, password: str | None = None) -> str:
 
 @mcp.tool()
 def add_comment(post_id: int, content: str, author: str = COMMENT_AUTHOR) -> dict:
-    """서비스 소개 글에 댓글을 단다."""
+    """프로젝트 글에 댓글을 단다."""
     return _with_url(_request("POST", f"/api/v1/posts/{post_id}/comments", json={"content": content, "author": author}))
+
+
+@mcp.tool()
+def set_slides(post_id: int, file_path: str | None = None, url: str | None = None, password: str | None = None) -> dict:
+    """발표자료를 올리거나 바꾼다. 공개되므로 사용자 확인 후에만 호출한다.
+
+    file_path: 이 컴퓨터의 웹 슬라이드덱 HTML 파일(.html, 3MB 이내, 이미지는 외부 주소로).
+    url: 또는 발표자료 링크(Google Slides·Canva·배포한 슬라이드). 둘 다 비우면 발표자료를 지운다.
+    password는 이 컴퓨터에서 올린 글이면 생략한다.
+    """
+    if file_path and url:
+        raise ToolError("file_path와 url 중 하나만 주세요.")
+    body: dict[str, Any] = {}
+    if file_path:
+        path = Path(file_path).expanduser()
+        if path.suffix.lower() not in (".html", ".htm"):
+            raise ToolError("발표자료 파일은 .html 웹 슬라이드덱이어야 합니다.")
+        try:
+            body["html"] = path.read_text(encoding="utf-8")
+        except OSError as e:
+            raise ToolError(f"파일을 읽을 수 없습니다: {e}") from None
+    elif url:
+        body["url"] = url
+    pw = _password_for(post_id, password)
+    if pw:
+        body["password"] = pw
+    return _with_url(_request("PUT", f"/api/v1/posts/{post_id}/slides", json=body))
 
 
 def main() -> None:

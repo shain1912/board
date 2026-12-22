@@ -5,6 +5,8 @@ import Home from "./pages/Home";
 import NewPost from "./pages/NewPost";
 import NotFound from "./pages/NotFound";
 import PostDetail from "./pages/PostDetail";
+import Present from "./pages/Present";
+import PresentStage from "./pages/PresentStage";
 
 export default function App() {
   const { pathname } = useLocation();
@@ -16,8 +18,11 @@ export default function App() {
     <>
       <header className="top">
         <div className="wrap">
-          <Link className="brand" to="/">서비스 쇼케이스</Link>
-          <Link className="btn" to="/posts/new">서비스 등록</Link>
+          <Link className="brand" to="/">프로젝트 게시판</Link>
+          <nav className="nav">
+            <Link className="btn ghost" to="/present">발표회</Link>
+            <Link className="btn" to="/posts/new">프로젝트 올리기</Link>
+          </nav>
         </div>
       </header>
       <main className="wrap">
@@ -26,6 +31,8 @@ export default function App() {
           <Route path="/posts/new" element={<NewPost />} />
           <Route path="/posts/:id" element={<PostDetail />} />
           <Route path="/posts/:id/edit" element={<EditPost />} />
+          <Route path="/present" element={<Present />} />
+          <Route path="/present/:id" element={<PresentStage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

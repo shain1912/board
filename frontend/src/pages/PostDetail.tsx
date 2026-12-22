@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import Errors from "../components/Errors";
+import SlidesViewer from "../components/SlidesViewer";
 import VideoPlayer from "../components/VideoPlayer";
 import type { Post } from "../types";
 import { dt, host, useTitle } from "../util";
@@ -41,6 +42,12 @@ export default function PostDetail() {
             <div key={label}><dt>{label}</dt><dd><a href={url} target="_blank" rel="noopener noreferrer">{host(url)} ↗</a></dd></div>
           ))}
         </dl>
+        {post.slides && (
+          <>
+            <h2 className="section">발표자료</h2>
+            <SlidesViewer slides={post.slides} title={post.title} />
+          </>
+        )}
         <h2 className="section">설명</h2>
         <div className="body">{post.description}</div>
         <div className="actions">
@@ -61,7 +68,7 @@ function DeleteButton({ id, onDeleted }: { id: number; onDeleted: () => void }) 
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!confirm("이 서비스 소개를 삭제할까요? 댓글도 함께 지워지고 되돌릴 수 없습니다.")) return;
+    if (!confirm("이 프로젝트 글을 삭제할까요? 댓글도 함께 지워지고 되돌릴 수 없습니다.")) return;
     try {
       await api.remove(id, password);
       onDeleted();

@@ -19,8 +19,9 @@ export default function PostCard({ p }: { p: PostSummary }) {
         <p className="by muted">{p.author} · {dt(p.created_at)}</p>
         <p className="excerpt">{excerpt}</p>
         <div className="card-links">
-          <a href={p.deploy_url} target="_blank" rel="noopener noreferrer">서비스 열기 ↗</a>
+          <a href={p.deploy_url} target="_blank" rel="noopener noreferrer">배포 열기 ↗</a>
           <a href={p.github_url} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          {p.slides && <Link to={`/posts/${p.id}#slides`} className="badge">발표자료</Link>}
           <span className="muted stat">조회 {p.views}{p.comment_count ? ` · 댓글 ${p.comment_count}` : ""}</span>
         </div>
       </div>

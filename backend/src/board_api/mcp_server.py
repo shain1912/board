@@ -26,8 +26,9 @@ _admin: ContextVar[bool] = ContextVar("admin", default=False)
 mcp = MCPServer(
     "showcase-board",
     instructions=(
-        "웹 서비스 쇼케이스 게시판입니다. 글 하나가 웹 서비스 하나이며 title(서비스 이름), author(저자), "
+        "프로젝트를 올리고 발표하는 게시판입니다. 글 하나가 프로젝트 하나이며 title(프로젝트 이름), author(저자), "
         "description(설명), github_url, deploy_url, demo_url(데모 영상) 6개 항목이 모두 필수입니다. "
+        "발표자료(웹 슬라이드덱 HTML 파일 또는 링크)는 선택이며 set_slides로 올립니다. "
         "모르는 항목은 지어내지 말고 사용자에게 물어보세요. 데모 영상이 없으면 멈추지 말고 배포된 서비스를 "
         "직접 녹화하거나 사용자가 녹화할 수 있게 준비하세요(방법은 게시판의 /llms.txt). "
         "게시판은 공개 사이트이므로 글을 올리거나 고치거나 지우기 전에 사용자 확인을 받으세요. "
@@ -47,28 +48,29 @@ def _run(fn, *args, **kwargs):
 
 @mcp.tool()
 def list_posts(query: str = "", page: int = 1) -> dict:
-    """소개된 서비스 목록을 최신순으로 가져온다(페이지당 12개). query로 서비스 이름·설명·저자를 검색한다."""
+    """올라온 프로젝트 목록을 최신순으로 가져온다(페이지당 12개). query로 프로젝트 이름·설명·저자를 검색한다."""
     return _run(service.list_posts, _base.get(), query, page)
 
 
 @mcp.tool()
 def get_post(post_id: int) -> dict:
-    """서비스 소개 글 하나의 전체 내용과 댓글을 가져온다."""
+    """프로젝트 글 하나의 전체 내용과 댓글, 발표자료(slides)를 가져온다."""
     return _run(service.get_post, _base.get(), post_id)
 
 
 @mcp.tool()
 def create_post(title: str, author: str, description: str, github_url: str, deploy_url: str, demo_url: str,
-                password: str | None = None) -> dict:
-    """웹 서비스 소개 글을 새로 올린다. 앞의 6개 항목 모두 필수. 사용자 확인을 받은 뒤에만 호출한다.
+                password: str | None = None, slides_url: str | None = None) -> dict:
+    """프로젝트 글을 새로 올린다. 앞의 6개 항목 모두 필수. 사용자 확인을 받은 뒤에만 호출한다.
 
-    author: 서비스를 만든 사람/팀(에이전트가 아님). description: 일반 텍스트, 줄바꿈 유지.
+    slides_url: 선택. 발표자료 링크(Google Slides 등). HTML 슬라이드덱 파일은 게시 후 set_slides로 올린다.
+    author: 프로젝트를 만든 사람/팀(에이전트가 아님). description: 일반 텍스트, 줄바꿈 유지.
     github_url: https://github.com/... demo_url: 데모 영상(YouTube·Vimeo·https .mp4/.webm은 바로 재생).
     password: 수정·삭제용 비밀번호(4자 이상). 생략하면 만들어서 돌려준다. 이 서버는 보관하지 않으니 사용자에게 꼭 알려 준다.
     """
     password = password or secrets.token_urlsafe(9)
     data = {"title": title, "author": author, "description": description,
-            "github_url": github_url, "deploy_url": deploy_url, "demo_url": demo_url}
+            "github_url": github_url, "deploy_url": deploy_url, "demo_url": demo_url, "slides_url": slides_url}
     post = _run(service.create_post, _base.get(), data, password, _admin.get())
     post["password"] = password
     post["note"] = "이 비밀번호는 다시 볼 수 없습니다. 사용자에게 알려 주세요. 수정·삭제할 때 필요합니다."
@@ -78,24 +80,43 @@ def create_post(title: str, author: str, description: str, github_url: str, depl
 @mcp.tool()
 def update_post(post_id: int, password: str, title: str | None = None, author: str | None = None,
                 description: str | None = None, github_url: str | None = None, deploy_url: str | None = None,
-                demo_url: str | None = None) -> dict:
-    """서비스 소개 글의 일부 항목을 수정한다. 주지 않은 항목은 그대로 둔다. password는 글 비밀번호."""
+                demo_url: str | None = None, slides_url: str | None = None) -> dict:
+    """프로젝트 글의 일부 항목을 수정한다. 주지 않은 항목은 그대로 둔다. password는 글 비밀번호."""
     data = {"title": title, "author": author, "description": description,
-            "github_url": github_url, "deploy_url": deploy_url, "demo_url": demo_url}
+            "github_url": github_url, "deploy_url": deploy_url, "demo_url": demo_url, "slides_url": slides_url}
     return _run(service.update_post, _base.get(), post_id, data, password, _admin.get())
 
 
 @mcp.tool()
 def delete_post(post_id: int, password: str) -> str:
-    """서비스 소개 글을 삭제한다(댓글도 함께). 되돌릴 수 없으니 사용자 확인 후에만 호출한다."""
+    """프로젝트 글을 삭제한다(댓글도 함께). 되돌릴 수 없으니 사용자 확인 후에만 호출한다."""
     _run(service.delete_post, post_id, password, _admin.get())
     return f"{post_id}번 글을 삭제했습니다."
 
 
 @mcp.tool()
 def add_comment(post_id: int, content: str, author: str = "익명") -> dict:
-    """서비스 소개 글에 댓글을 단다."""
+    """프로젝트 글에 댓글을 단다."""
     return _run(service.add_comment, _base.get(), post_id, content, author)
+
+
+@mcp.tool()
+def set_slides(post_id: int, password: str, html: str | None = None, url: str | None = None) -> dict:
+    """발표자료를 올리거나 바꾼다. html: 웹 슬라이드덱 HTML 파일 내용(3MB 이내) 또는 url: 발표자료 링크.
+    둘 다 비우면 발표자료를 지운다. 공개되므로 사용자 확인 후에만 호출한다. password는 글 비밀번호."""
+    return _run(service.set_slides, _base.get(), post_id, password, _admin.get(), html, url)
+
+
+@mcp.tool()
+def list_presentations() -> dict:
+    """최근 발표회 목록(상태, 현재 순서, 1인당 시간)."""
+    return {"presentations": _run(service.list_presentations, _base.get())}
+
+
+@mcp.tool()
+def get_presentation(presentation_id: int) -> dict:
+    """발표회 하나: 섞인 발표 순서(order), 지금 발표자(current_index), 남은 시간(remaining_sec)."""
+    return _run(service.get_presentation, _base.get(), presentation_id)
 
 
 @mcp.resource("showcase://llms.txt", name="llms.txt", mime_type="text/plain")

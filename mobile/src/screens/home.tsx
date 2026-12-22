@@ -37,11 +37,16 @@ export function Home() {
   return (
     <>
       <Stack.Screen options={{
-        title: "서비스 쇼케이스",
+        title: "프로젝트 게시판",
         headerRight: () => (
-          <Pressable testID="new-post" onPress={() => router.push("/posts/new")} hitSlop={10} accessibilityRole="button" accessibilityLabel="서비스 등록">
-            <Text style={s.headerBtn}>등록</Text>
-          </Pressable>
+          <View style={{ flexDirection: "row", gap: 18 }}>
+            <Pressable testID="present" onPress={() => router.push("/present")} hitSlop={10} accessibilityRole="button" accessibilityLabel="발표회">
+              <Text style={s.headerBtn}>발표회</Text>
+            </Pressable>
+            <Pressable testID="new-post" onPress={() => router.push("/posts/new")} hitSlop={10} accessibilityRole="button" accessibilityLabel="프로젝트 올리기">
+              <Text style={s.headerBtn}>올리기</Text>
+            </Pressable>
+          </View>
         ),
       }} />
       <FlatList
@@ -57,12 +62,12 @@ export function Home() {
         ListHeaderComponent={
           <View style={{ gap: 14, marginBottom: 14 }}>
             <View>
-              <Text style={s.h1}>만든 웹 서비스를 소개해 주세요</Text>
-              <Text style={s.sub}>GitHub 저장소, 데모 영상, 배포 링크, 저자, 설명을 함께 올립니다.</Text>
+              <Text style={s.h1}>만든 프로젝트를 올리고 발표하세요</Text>
+              <Text style={s.sub}>GitHub 저장소, 데모 영상, 배포 링크, 저자, 설명에 발표자료(웹 슬라이드덱)를 붙일 수 있습니다. 발표회에서 순서를 섞어 5분씩 발표합니다.</Text>
             </View>
             {!q && <AgentPrompt />}
             <View style={s.searchRow}>
-              <TextInput testID="search" value={input} onChangeText={setInput} placeholder="서비스 이름·설명·저자 검색"
+              <TextInput testID="search" value={input} onChangeText={setInput} placeholder="프로젝트 이름·설명·저자 검색"
                 placeholderTextColor={colors.muted} returnKeyType="search" style={s.search}
                 onSubmitEditing={() => setQ(input.trim())} accessibilityLabel="검색어" />
               {q ? (
@@ -73,7 +78,7 @@ export function Home() {
           </View>
         }
         ListEmptyComponent={
-          error ? <Empty text={error} /> : !posts ? <Loading /> : <Empty text={q ? "검색 결과가 없습니다." : "아직 등록된 서비스가 없습니다."} />
+          error ? <Empty text={error} /> : !posts ? <Loading /> : <Empty text={q ? "검색 결과가 없습니다." : "아직 올라온 프로젝트가 없습니다."} />
         }
       />
     </>

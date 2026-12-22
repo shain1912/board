@@ -37,11 +37,15 @@ export function EditPost({ id }: { id: number }) {
   if (!post) return <Loading />;
   return (
     <>
-      <Stack.Screen options={{ title: "소개 수정" }} />
+      <Stack.Screen options={{ title: "프로젝트 수정" }} />
       {unlocked ? (
-        <PostForm initial={post} submitLabel="수정 완료" askPassword={false} onCancel={() => router.back()}
-          onSubmit={async (fields) => {
+        <PostForm initial={post} currentSlides={post.slides} submitLabel="수정 완료" askPassword={false}
+          onCancel={() => router.back()}
+          onSubmit={async (fields, _pw, slides) => {
             await api.update(id, fields, pw);
+            if (slides.kind === "file") await api.setSlides(id, pw, { html: slides.html });
+            else if (slides.kind === "link") await api.setSlides(id, pw, { url: slides.url });
+            else if (slides.kind === "none" && post.slides) await api.setSlides(id, pw, {});
             await passwords.set(id, pw);
             router.back();
           }} />

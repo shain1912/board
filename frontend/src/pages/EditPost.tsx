@@ -16,7 +16,7 @@ export default function EditPost() {
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
-  useTitle("서비스 소개 수정");
+  useTitle("프로젝트 수정");
 
   useEffect(() => {
     void api.get(id).then(setPost).catch((e) => e instanceof ApiError && e.status === 404 && setMissing(true));
@@ -37,7 +37,7 @@ export default function EditPost() {
 
   return (
     <>
-      <h1>서비스 소개 수정</h1>
+      <h1>프로젝트 수정</h1>
       <p className="muted">{post.title}</p>
       {!unlocked ? (
         <>
@@ -54,9 +54,13 @@ export default function EditPost() {
           </form>
         </>
       ) : (
-        <PostForm initial={post} submitLabel="수정 완료" cancelTo={`/posts/${id}`} askPassword={false}
-          onSubmit={async (fields) => {
+        <PostForm initial={post} currentSlides={post.slides} submitLabel="수정 완료" cancelTo={`/posts/${id}`}
+          askPassword={false}
+          onSubmit={async (fields, _pw, slides) => {
             await api.update(id, fields, password);
+            if (slides.kind === "file") await api.setSlides(id, password, { html: slides.html });
+            else if (slides.kind === "link") await api.setSlides(id, password, { url: slides.url });
+            else if (slides.kind === "none" && post.slides) await api.setSlides(id, password, {});
             navigate(`/posts/${id}`);
           }} />
       )}

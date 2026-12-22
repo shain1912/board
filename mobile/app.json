@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "서비스 쇼케이스",
+    "name": "프로젝트 게시판",
     "slug": "showcase",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.vercel.boardpsicyan.showcase"
+      "package": "app.vercel.boardpsicyan.showcase",
+      "permissions": [
+        "android.permission.VIBRATE"
+      ]
     },
     "web": {
       "output": "single",

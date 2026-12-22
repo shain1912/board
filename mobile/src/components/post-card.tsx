@@ -19,7 +19,10 @@ export function PostCard({ p }: { p: PostSummary }) {
           <Text style={s.title} numberOfLines={1}>{p.title}</Text>
           <Text style={s.by}>{p.author} · {dt(p.created_at)}</Text>
           <Text style={s.excerpt} numberOfLines={2}>{p.description}</Text>
-          <Text style={s.stat}>조회 {p.views}{p.comment_count ? ` · 댓글 ${p.comment_count}` : ""}</Text>
+          <View style={s.foot}>
+            <Text style={s.stat}>조회 {p.views}{p.comment_count ? ` · 댓글 ${p.comment_count}` : ""}</Text>
+            {p.slides ? <Text style={s.badge}>발표자료</Text> : null}
+          </View>
         </View>
       </Pressable>
     </Link>
@@ -34,5 +37,7 @@ const s = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "700", color: colors.text },
   by: { fontSize: 13, color: colors.muted },
   excerpt: { fontSize: 14, color: colors.text, lineHeight: 20, marginTop: 2 },
-  stat: { fontSize: 12, color: colors.muted, marginTop: 4 },
+  foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  stat: { fontSize: 12, color: colors.muted },
+  badge: { fontSize: 11, fontWeight: "700", color: colors.accent, backgroundColor: "#e8edff", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99, overflow: "hidden" },
 });

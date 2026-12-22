@@ -1,4 +1,4 @@
-"""서비스 쇼케이스 게시판 CLI.
+"""프로젝트 게시판 게시판 CLI.
 
 게시판 웹·Claude Code 플러그인(MCP 도구와 스킬)으로 하던 일을 터미널에서 한다.
 글 비밀번호는 플러그인과 같은 방식으로 이 컴퓨터에 저장해 두고 수정·삭제에 다시 쓴다.
@@ -749,7 +749,7 @@ def cmd_upload_demo(ctx: Ctx, a: argparse.Namespace) -> None:
         r = gh("release", "upload", a.tag, f"{file}#{asset}", "--clobber")
     else:
         r = gh("release", "create", a.tag, f"{file}#{asset}", "--title", "Demo video",
-               "--notes", "서비스 쇼케이스 데모 영상 (showcase upload-demo)")
+               "--notes", "프로젝트 게시판 데모 영상 (showcase upload-demo)")
     if r.returncode != 0:
         raise CliError(f"gh 실패: {(r.stderr or r.stdout).strip()[:500]}")
     with link_client() as client:
@@ -781,7 +781,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
         prog="showcase",
-        description="서비스 쇼케이스 게시판 CLI. 글 하나 = 웹 서비스 하나이며 서비스 이름·저자·설명·GitHub·배포 링크·데모 영상이 모두 필수입니다.",
+        description="프로젝트 게시판 게시판 CLI. 글 하나 = 웹 서비스 하나이며 서비스 이름·저자·설명·GitHub·배포 링크·데모 영상이 모두 필수입니다.",
         epilog="예) showcase post --from-repo   (지금 저장소 정보로 채워서 올리기)\n"
                "    showcase record https://내-서비스.vercel.app   (데모 영상 녹화)\n"
                "    showcase list -q 날씨\n    showcase check --all\n\n"

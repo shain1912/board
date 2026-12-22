@@ -34,8 +34,8 @@ export default function Home() {
   return (
     <>
       <section className="hero">
-        <h1>만든 웹 서비스를 소개해 주세요</h1>
-        <p className="muted">모든 서비스는 GitHub 저장소, 데모 영상, 배포 링크, 저자, 설명을 함께 올립니다.</p>
+        <h1>만든 프로젝트를 올리고 발표하세요</h1>
+        <p className="muted">프로젝트마다 GitHub 저장소, 데모 영상, 배포 링크, 저자, 설명을 올리고 발표자료(웹 슬라이드덱)를 붙일 수 있습니다. 발표회에서 순서를 섞고 한 사람당 5분씩 진행합니다.</p>
       </section>
 
       {!q && page === 1 && <AgentPrompt />}
@@ -43,7 +43,7 @@ export default function Home() {
       <div className="toolbar">
         <span className="muted">{q && `"${q}" 검색 결과 `}{data ? `총 ${data.total}개` : ""}</span>
         <form className="search" role="search" onSubmit={search}>
-          <input type="search" value={input} onChange={(e) => setInput(e.target.value)} placeholder="서비스 이름·설명·저자 검색" aria-label="검색어" />
+          <input type="search" value={input} onChange={(e) => setInput(e.target.value)} placeholder="프로젝트 이름·설명·저자 검색" aria-label="검색어" />
           <button className="btn ghost">검색</button>
         </form>
       </div>
@@ -56,7 +56,7 @@ export default function Home() {
         <div className="grid">{data.posts.map((p) => <PostCard key={p.id} p={p} />)}</div>
       ) : (
         <div className="empty">
-          {q ? "검색 결과가 없습니다." : <>아직 등록된 서비스가 없습니다. <Link to="/posts/new">첫 서비스를 등록해 보세요.</Link></>}
+          {q ? "검색 결과가 없습니다." : <>아직 올라온 프로젝트가 없습니다. <Link to="/posts/new">첫 프로젝트를 올려 보세요.</Link></>}
         </div>
       )}
 

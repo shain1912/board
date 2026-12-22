@@ -1,9 +1,13 @@
-# 서비스 쇼케이스
+# 프로젝트 게시판
 
-직접 만든 웹 서비스를 소개하는 게시판입니다. 백엔드(FastAPI REST API + 원격 MCP) 하나에 웹(React)·앱(Expo)·Claude Code 플러그인·CLI가 붙습니다.
-글 하나가 서비스 하나이며 아래 항목이 **모두 필수**입니다.
+직접 만든 프로젝트를 올리고 발표하는 게시판입니다. 백엔드(FastAPI REST API + 원격 MCP) 하나에 웹(React)·앱(Expo)·Claude Code 플러그인·CLI가 붙습니다.
+글 하나가 프로젝트 하나이며 아래 항목이 **모두 필수**입니다.
 
-서비스 이름 · 저자 · 설명 · GitHub 링크 · 배포 링크 · 데모 영상
+프로젝트 이름 · 저자 · 설명 · GitHub 링크 · 배포 링크 · 데모 영상
+
+여기에 **발표자료**(선택)를 붙일 수 있습니다. 웹 슬라이드덱 HTML 파일(reveal.js 등, 3MB 이내)을 올리거나 Google Slides·Canva 링크를 넣습니다. 올린 파일은 격리된 페이지(CSP sandbox + iframe sandbox)로 보여 줘서 슬라이드의 스크립트가 게시판에 손댈 수 없습니다.
+
+**발표회**에서는 발표할 프로젝트를 고르면 순서를 무작위로 섞고, 한 사람당 제한 시간(기본 5분)을 잽니다. 1분 남으면 경고, 시간이 끝나면 알림 뒤 자동(또는 진행자가 눌러서)으로 다음 사람으로 넘어갑니다. 진행 상태는 서버에 있어서 진행자 화면, 프로젝터 화면, 휴대폰 앱이 같은 상태를 봅니다. [발표회 열기](https://board-psi-cyan.vercel.app/present)
 
 게시판: https://board-psi-cyan.vercel.app
 
@@ -11,14 +15,14 @@
 
 | 방법 | 대상 | 시작하기 |
 |---|---|---|
-| 웹 (React) | 사람 | [서비스 등록](https://board-psi-cyan.vercel.app/posts/new) · [frontend/](frontend/) |
+| 웹 (React) | 사람 | [프로젝트 올리기](https://board-psi-cyan.vercel.app/posts/new) · [발표회](https://board-psi-cyan.vercel.app/present) · [frontend/](frontend/) |
 | 앱 (Expo, Android·iOS) | 사람 | [mobile/](mobile/README.md) |
 | 원격 MCP | MCP를 붙일 수 있는 모든 에이전트 | `claude mcp add --transport http showcase https://board-psi-cyan.vercel.app/mcp` |
 | Claude Code 플러그인 | Claude (스킬 + MCP) | [아래](#claude-code-플러그인-설치) · [plugin/](plugin/README.md) |
 | CLI | 터미널·스크립트 | `uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"` · [cli/](cli/README.md) |
 | REST API | 다른 프로그램 | [아래](#rest-api) · [API 문서](https://board-psi-cyan.vercel.app/api/docs) |
 
-LLM·에이전트용 안내는 [/llms.txt](https://board-psi-cyan.vercel.app/llms.txt)에 있습니다. 항목 규칙, API, 도구, 최근 소개된 서비스 목록을 담고 있습니다.
+LLM·에이전트용 안내는 [/llms.txt](https://board-psi-cyan.vercel.app/llms.txt)에 있습니다. 항목 규칙, 발표자료 만드는 법, API, 도구, 최근 올라온 프로젝트 목록을 담고 있습니다.
 
 ## Claude Code 플러그인 설치
 
@@ -143,13 +147,19 @@ Vercel 프로젝트 하나에 [Services](https://vercel.com/docs/services)(베�
 | POST | `/api/v1/posts/{id}/auth` | 비밀번호 확인 `{password}` → 204 |
 | DELETE | `/api/v1/posts/{id}` | 삭제 (헤더 `X-Post-Password`) → 204 |
 | POST | `/api/v1/posts/{id}/comments` | 댓글 `{content, author}` → 201 |
+| PUT | `/api/v1/posts/{id}/slides` | 발표자료 `{html}` 또는 `{url}`, 그리고 `password`. 둘 다 비우면 지움 |
+| GET | `/api/v1/posts/{id}/slides` | 올린 슬라이드덱을 격리된 HTML로(링크면 307) |
 | GET | `/api/v1/meta` | 항목 규칙, 링크, 에이전트용 프롬프트 |
+| POST | `/api/v1/presentations` | 발표회 만들기 `{title, post_ids, duration_sec=300, password}` → 순서를 섞어 201 |
+| GET | `/api/v1/presentations[/{id}]` | 목록 / 상태(`order`, `current_index`, `status`, `remaining_sec`, `server_time`) |
+| POST | `/api/v1/presentations/{id}/control` | `{action: start·next·prev·restart·shuffle, password, expect_index?}` |
+| DELETE | `/api/v1/presentations/{id}` | 삭제 (헤더 `X-Presentation-Password`) |
 
-`/api/posts…`(v1 없음)도 같은 동작으로 남겨 두어 플러그인 0.1.2 이하·CLI 0.2.0 이하가 그대로 동작합니다. 현재 플러그인(0.1.3)과 CLI(0.2.1)는 `/api/v1`을 씁니다.
+`/api/posts…`(v1 없음)도 같은 동작으로 남겨 두어 플러그인 0.1.2 이하·CLI 0.2.0 이하가 그대로 동작합니다. 현재 플러그인(0.2.0)과 CLI(0.2.1)는 `/api/v1`을 씁니다.
 
 ### 원격 MCP
 
-`https://board-psi-cyan.vercel.app/mcp` (Streamable HTTP, stateless, JSON 응답). 도구는 `list_posts`, `get_post`, `create_post`, `update_post`, `delete_post`, `add_comment`, 리소스는 `showcase://llms.txt`. `Authorization: Bearer <관리자 토큰>`을 붙이면 비밀번호 없이 수정·삭제됩니다.
+`https://board-psi-cyan.vercel.app/mcp` (Streamable HTTP, stateless, JSON 응답). 도구는 `list_posts`, `get_post`, `create_post`, `update_post`, `delete_post`, `add_comment`, `set_slides`, `list_presentations`, `get_presentation`, 리소스는 `showcase://llms.txt`. `Authorization: Bearer <관리자 토큰>`을 붙이면 비밀번호 없이 수정·삭제됩니다.
 
 ## 테스트
 

@@ -2,6 +2,7 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button, Card, Empty, Errors, Field, Loading } from "@/components/ui";
+import { SlidesViewer } from "@/components/slides-viewer";
 import { VideoPlayer } from "@/components/video-player";
 import { api, ApiError } from "@/lib/api";
 import { passwords } from "@/lib/passwords";
@@ -41,6 +42,12 @@ export function PostDetail({ id }: { id: number }) {
             </Pressable>
           ))}
         </View>
+        {post.slides && (
+          <>
+            <Text style={s.h2}>발표자료</Text>
+            <SlidesViewer slides={post.slides} />
+          </>
+        )}
         <Text style={s.h2}>설명</Text>
         <Text style={s.body} selectable>{post.description}</Text>
         <View style={s.actions}>

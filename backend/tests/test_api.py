@@ -25,7 +25,7 @@ def test_validation_messages(client):
     r = client.post(f"{V1}/posts", json=sample(title=" ", github_url="https://gitlab.com/a/b",
                                                 deploy_url="example.com", password="12"))
     assert r.status_code == 422
-    assert r.json()["detail"] == ["서비스 이름은 필수입니다.", "GitHub 링크는 github.com 주소여야 합니다.",
+    assert r.json()["detail"] == ["프로젝트 이름은 필수입니다.", "GitHub 링크는 github.com 주소여야 합니다.",
                                   "배포 링크는 http(s)://로 시작하는 주소여야 합니다."]
     r = client.post(f"{V1}/posts", json=sample(password="12"))
     assert r.status_code == 422 and "4자 이상" in r.json()["detail"][0]

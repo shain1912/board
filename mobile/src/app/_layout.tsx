@@ -13,10 +13,12 @@ export default function RootLayout() {
         contentStyle: { backgroundColor: colors.bg },
         headerBackButtonDisplayMode: "minimal",
       }}>
-        <Stack.Screen name="index" options={{ title: "서비스 쇼케이스" }} />
-        <Stack.Screen name="posts/new" options={{ title: "서비스 등록", presentation: "modal" }} />
+        <Stack.Screen name="index" options={{ title: "프로젝트 게시판" }} />
+        <Stack.Screen name="posts/new" options={{ title: "프로젝트 올리기", presentation: "modal" }} />
+        <Stack.Screen name="present/index" options={{ title: "발표회" }} />
+        <Stack.Screen name="present/[id]" options={{ title: "발표" }} />
         <Stack.Screen name="posts/[id]/index" options={{ title: "" }} />
-        <Stack.Screen name="posts/[id]/edit" options={{ title: "소개 수정" }} />
+        <Stack.Screen name="posts/[id]/edit" options={{ title: "프로젝트 수정" }} />
       </Stack>
     </>
   );
