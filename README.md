@@ -153,4 +153,4 @@ Vercel 프로젝트 하나에 [Services](https://vercel.com/docs/services)(베�
 
 ## 테스트
 
-2026-12-22 실배포 환경에서 플러그인·스킬·MCP 도구·웹 화면·보안 규칙 45개 항목을 확인했습니다. [테스트 보고서](docs/test-report/README.md)
+2026-12-22 실배포 환경에서 플러그인·스킬·MCP 도구·웹 화면·보안 규칙 45개 항목을 확인했습니다. [테스트 보고서 v1](docs/test-report/README.md) · 2026-12-22 프런트엔드·백엔드 분리 뒤 웹·앱·배포 검증: [테스트 보고서 v2](docs/test-report/v2.md)
