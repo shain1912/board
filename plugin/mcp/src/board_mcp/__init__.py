@@ -107,7 +107,7 @@ def _with_url(post: dict) -> dict:
 @mcp.tool()
 def list_posts(query: str = "", page: int = 1) -> dict:
     """소개된 서비스 목록을 최신순으로 가져온다(페이지당 12개). query로 서비스 이름·설명·저자를 검색한다."""
-    data = _request("GET", "/api/posts", params={"q": query, "page": page})
+    data = _request("GET", "/api/v1/posts", params={"q": query, "page": page})
     data["posts"] = [_with_url(p) for p in data["posts"]]
     return data
 
@@ -115,7 +115,7 @@ def list_posts(query: str = "", page: int = 1) -> dict:
 @mcp.tool()
 def get_post(post_id: int) -> dict:
     """서비스 소개 글 하나의 전체 내용과 댓글을 가져온다."""
-    post = _with_url(_request("GET", f"/api/posts/{post_id}"))
+    post = _with_url(_request("GET", f"/api/v1/posts/{post_id}"))
     post["password_saved_locally"] = _store_key(post_id) in _load_passwords()
     return post
 
@@ -140,7 +140,7 @@ def create_post(
     password = password or secrets.token_urlsafe(9)
     body = {"title": title, "author": author, "description": description, "github_url": github_url,
             "deploy_url": deploy_url, "demo_url": demo_url, "password": password}
-    post = _with_url(_request("POST", "/api/posts", json=body))
+    post = _with_url(_request("POST", "/api/v1/posts", json=body))
     _save_password(post["id"], password)
     post["password"] = password
     post["note"] = "웹에서 수정·삭제할 때 이 비밀번호가 필요합니다. 사용자에게 알려 주세요."
@@ -171,7 +171,7 @@ def update_post(
     pw = _password_for(post_id, password)
     if pw:
         body["password"] = pw
-    post = _with_url(_request("PATCH", f"/api/posts/{post_id}", json=body))
+    post = _with_url(_request("PATCH", f"/api/v1/posts/{post_id}", json=body))
     if password:
         _save_password(post_id, password)
     return post
@@ -184,7 +184,7 @@ def delete_post(post_id: int, password: str | None = None) -> str:
     password는 이 컴퓨터에서 올린 글이면 생략한다(저장된 비밀번호를 쓴다).
     """
     pw = _password_for(post_id, password)
-    _request("DELETE", f"/api/posts/{post_id}", headers={"X-Post-Password": pw} if pw else None)
+    _request("DELETE", f"/api/v1/posts/{post_id}", headers={"X-Post-Password": pw} if pw else None)
     _save_password(post_id, None)
     return f"{post_id}번 글을 삭제했습니다."
 
@@ -192,7 +192,7 @@ def delete_post(post_id: int, password: str | None = None) -> str:
 @mcp.tool()
 def add_comment(post_id: int, content: str, author: str = COMMENT_AUTHOR) -> dict:
     """서비스 소개 글에 댓글을 단다."""
-    return _with_url(_request("POST", f"/api/posts/{post_id}/comments", json={"content": content, "author": author}))
+    return _with_url(_request("POST", f"/api/v1/posts/{post_id}/comments", json={"content": content, "author": author}))
 
 
 def main() -> None:

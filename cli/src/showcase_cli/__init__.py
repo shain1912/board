@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 DEFAULT_URL = "https://board-psi-cyan.vercel.app"
 DATA_DIR = Path(os.environ.get("SHOWCASE_DATA_DIR") or Path.home() / ".showcase-board")
@@ -341,12 +341,12 @@ def cmd_list(ctx: Ctx, a: argparse.Namespace) -> None:
         posts = []
         for i in ids:
             try:
-                posts.append(ctx.request("GET", f"/api/posts/{i}"))
+                posts.append(ctx.request("GET", f"/api/v1/posts/{i}"))
             except CliError:
                 pass  # 이미 지워진 글
         data = {"total": len(posts), "page": 1, "posts": posts}
     else:
-        data = ctx.request("GET", "/api/posts", params={"q": a.query, "page": a.page, "per_page": a.per_page})
+        data = ctx.request("GET", "/api/v1/posts", params={"q": a.query, "page": a.page, "per_page": a.per_page})
     if ctx.json:
         return emit_json(data)
     posts = data["posts"]
@@ -364,7 +364,7 @@ def cmd_list(ctx: Ctx, a: argparse.Namespace) -> None:
 
 
 def cmd_show(ctx: Ctx, a: argparse.Namespace) -> None:
-    p = ctx.request("GET", f"/api/posts/{a.id}")
+    p = ctx.request("GET", f"/api/v1/posts/{a.id}")
     p["url"] = ctx.post_url(a.id)
     p["password_saved_locally"] = ctx.saved_password(a.id) is not None
     if ctx.json:
@@ -425,7 +425,7 @@ def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
         raise CliError("입력값을 확인하세요:\n  - " + "\n  - ".join(errors))
 
     # 중복 확인
-    dupes = [p for p in ctx.request("GET", "/api/posts", params={"q": fields["title"], "per_page": 100})["posts"]
+    dupes = [p for p in ctx.request("GET", "/api/v1/posts", params={"q": fields["title"], "per_page": 100})["posts"]
              if p["title"] == fields["title"] or p["github_url"].rstrip("/") == fields["github_url"].rstrip("/")]
     if dupes and not a.allow_duplicate:
         listed = ", ".join(f"#{p['id']} {p['title']}" for p in dupes)
@@ -449,7 +449,7 @@ def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
         raise CliError("취소했습니다.")
 
     password = a.password or secrets.token_urlsafe(9)
-    post = ctx.request("POST", "/api/posts", json={**fields, "password": password})
+    post = ctx.request("POST", "/api/v1/posts", json={**fields, "password": password})
     ctx.save_password(post["id"], password)
     post["url"] = ctx.post_url(post["id"])
     post["password"] = password
@@ -468,7 +468,7 @@ def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
     pw = a.password or ctx.saved_password(a.id)
     if pw:
         body["password"] = pw
-    post = ctx.request("PATCH", f"/api/posts/{a.id}", json=body)
+    post = ctx.request("PATCH", f"/api/v1/posts/{a.id}", json=body)
     if a.password:
         ctx.save_password(a.id, a.password)
     if ctx.json:
@@ -477,11 +477,11 @@ def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
 
 
 def cmd_delete(ctx: Ctx, a: argparse.Namespace) -> None:
-    post = ctx.request("GET", f"/api/posts/{a.id}")
+    post = ctx.request("GET", f"/api/v1/posts/{a.id}")
     if not confirm(f"#{a.id} '{post['title']}' 글을 삭제할까요? 댓글도 함께 지워지고 되돌릴 수 없습니다.", a.yes):
         raise CliError("취소했습니다.")
     pw = a.password or ctx.saved_password(a.id)
-    ctx.request("DELETE", f"/api/posts/{a.id}", headers={"X-Post-Password": pw} if pw else None)
+    ctx.request("DELETE", f"/api/v1/posts/{a.id}", headers={"X-Post-Password": pw} if pw else None)
     ctx.save_password(a.id, None)
     if ctx.json:
         return emit_json({"deleted": a.id})
@@ -491,7 +491,7 @@ def cmd_delete(ctx: Ctx, a: argparse.Namespace) -> None:
 def cmd_comment(ctx: Ctx, a: argparse.Namespace) -> None:
     content = sys.stdin.read() if a.text == "-" else a.text
     author = a.author or ctx.author or run(["git", "config", "user.name"], Path.cwd()) or "익명"
-    post = ctx.request("POST", f"/api/posts/{a.id}/comments", json={"content": content, "author": author})
+    post = ctx.request("POST", f"/api/v1/posts/{a.id}/comments", json={"content": content, "author": author})
     if ctx.json:
         return emit_json(post["comments"][-1])
     print(f"댓글을 달았습니다({author}): {ctx.post_url(a.id)}")
@@ -499,11 +499,11 @@ def cmd_comment(ctx: Ctx, a: argparse.Namespace) -> None:
 
 def cmd_check(ctx: Ctx, a: argparse.Namespace) -> None:
     if a.ids:
-        posts = [ctx.request("GET", f"/api/posts/{i}") for i in a.ids]
+        posts = [ctx.request("GET", f"/api/v1/posts/{i}") for i in a.ids]
     elif a.all:
         posts, page = [], 1
         while True:
-            data = ctx.request("GET", "/api/posts", params={"page": page, "per_page": 100})
+            data = ctx.request("GET", "/api/v1/posts", params={"page": page, "per_page": 100})
             posts += data["posts"]
             if len(posts) >= data["total"] or not data["posts"]:
                 break
@@ -512,7 +512,7 @@ def cmd_check(ctx: Ctx, a: argparse.Namespace) -> None:
         posts = []
         for i in ctx.my_post_ids():
             try:
-                posts.append(ctx.request("GET", f"/api/posts/{i}"))
+                posts.append(ctx.request("GET", f"/api/v1/posts/{i}"))
             except CliError:
                 pass
         if not posts:

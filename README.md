@@ -145,7 +145,7 @@ Vercel 프로젝트 하나에 [Services](https://vercel.com/docs/services)(베�
 | POST | `/api/v1/posts/{id}/comments` | 댓글 `{content, author}` → 201 |
 | GET | `/api/v1/meta` | 항목 규칙, 링크, 에이전트용 프롬프트 |
 
-`/api/posts…`(v1 없음)도 같은 동작으로 남겨 두어 이전 플러그인·CLI가 그대로 동작합니다.
+`/api/posts…`(v1 없음)도 같은 동작으로 남겨 두어 플러그인 0.1.2 이하·CLI 0.2.0 이하가 그대로 동작합니다. 현재 플러그인(0.1.3)과 CLI(0.2.1)는 `/api/v1`을 씁니다.
 
 ### 원격 MCP
 
