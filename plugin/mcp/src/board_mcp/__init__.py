@@ -30,7 +30,9 @@ mcp = MCPServer(
         "웹 서비스 쇼케이스 게시판입니다. 글 하나는 웹 서비스 하나를 소개하며 "
         "title(서비스 이름), author(저자), description(설명), github_url, deploy_url, demo_url(데모 영상) "
         "6개 항목이 모두 필수입니다. URL은 http(s) 주소여야 하고 github_url은 github.com 주소여야 합니다. "
-        "모르는 항목을 지어내지 말고 사용자에게 물어보세요. 게시판은 공개 사이트이므로 글을 올리거나 "
+        "모르는 항목을 지어내지 말고 사용자에게 물어보세요. 데모 영상이 없으면 멈추지 말고 배포된 서비스를 직접 "
+        "녹화하거나 사용자가 녹화할 수 있게 준비하세요(방법: showcase:post 스킬 또는 게시판의 /llms.txt). "
+        "게시판은 공개 사이트이므로 글을 올리거나 "
         "고치거나 지우기 전에 사용자 확인을 받으세요. "
         f"게시판 주소: {BOARD_URL}. 설명은 일반 텍스트이며 줄바꿈이 그대로 표시됩니다."
     ),
@@ -130,7 +132,8 @@ def create_post(
     description: 서비스 설명 (일반 텍스트, 줄바꿈 유지)
     github_url: https://github.com/... 저장소 주소
     deploy_url: 배포된 서비스 주소
-    demo_url: 데모 영상 주소 (YouTube·Vimeo는 페이지에 바로 임베드됨)
+    demo_url: 데모 영상 주소 (YouTube·Vimeo·https .mp4/.webm은 페이지에 바로 재생됨).
+              없으면 지어내지 말고, showcase:post 스킬의 '데모 영상이 없을 때' 순서로 녹화부터 한다.
     password: 웹에서 수정·삭제할 때 쓸 비밀번호(4자 이상). 생략하면 자동 생성한다.
               어느 쪽이든 이 컴퓨터에 저장되어 이후 update_post/delete_post에 자동으로 쓰인다.
     """
