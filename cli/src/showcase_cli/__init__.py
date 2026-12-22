@@ -616,14 +616,14 @@ def auto_tour(page, url: str, seconds: float, shot) -> None:
 
     page.wait_for_timeout(1800)
     shot("첫 화면")
-    scroll_through(seconds * 0.3)
-    skip = re.compile(r"log ?out|sign ?out|로그아웃|delete|삭제|remove|탈퇴|/api/|\.(zip|pdf|png|jpe?g)$", re.I)
+    scroll_through(seconds * 0.25)
+    skip = re.compile(r"log ?out|sign ?out|로그아웃|delete|삭제|remove|탈퇴|/api/|\.(zip|pdf|png|jpe?g|gif|svg|webp|txt|json|xml|csv|md|mp4|webm)(\?|$)", re.I)
     hrefs = page.eval_on_selector_all("a[href]", "els => els.map(a => [a.getAttribute('href'), a.textContent.trim()])")
     seen, targets = {urlparse(url).path or "/"}, []
     for href, text in hrefs:
         full = urljoin(page.url, href or "")
         u = urlparse(full)
-        if u.netloc != origin or u.scheme not in ("http", "https") or skip.search(full + " " + text):
+        if u.netloc != origin or u.scheme not in ("http", "https") or skip.search(u.path) or skip.search(text):
             continue
         if (u.path or "/") not in seen:
             seen.add(u.path or "/")
@@ -640,7 +640,7 @@ def auto_tour(page, url: str, seconds: float, shot) -> None:
             continue
         page.wait_for_timeout(1500)
         shot(urlparse(target).path)
-        scroll_through(min(5, max(1, deadline - time.monotonic() - 3)))
+        scroll_through(min(3.5, max(1, deadline - time.monotonic() - 3)))
     if page.url.rstrip("/") != url.rstrip("/"):
         page.goto(url, wait_until="load")
     page.wait_for_timeout(max(800, int((deadline - time.monotonic()) * 1000)))
