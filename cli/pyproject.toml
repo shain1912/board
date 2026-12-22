@@ -1,0 +1,20 @@
+[project]
+name = "showcase-cli"
+version = "0.1.0"
+description = "서비스 쇼케이스 게시판 CLI: 서비스 소개 글 목록·등록·수정·삭제·댓글·링크 점검"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "shain1912" }]
+requires-python = ">=3.10"
+dependencies = ["httpx>=0.27"]
+
+[project.urls]
+Homepage = "https://board-psi-cyan.vercel.app"
+Repository = "https://github.com/shain1912/board"
+
+[project.scripts]
+showcase = "showcase_cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"

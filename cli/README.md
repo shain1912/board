@@ -1,0 +1,94 @@
+# showcase CLI
+
+[서비스 쇼케이스 게시판](https://board-psi-cyan.vercel.app)을 터미널에서 쓰는 CLI입니다.
+게시판 웹과 Claude Code 플러그인(MCP 도구·스킬)으로 하던 일을 같은 규칙으로 할 수 있습니다.
+
+## 설치
+
+필요한 것: [uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+```bash
+uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"
+showcase --help
+```
+
+설치 없이 한 번만 쓰기:
+
+```bash
+uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" showcase list
+```
+
+업데이트는 `uv tool upgrade showcase-cli`, 삭제는 `uv tool uninstall showcase-cli`입니다.
+
+## 명령
+
+| 명령 | 하는 일 | 웹·플러그인에서 대응하는 것 |
+|---|---|---|
+| `showcase list [-q 검색어] [-p 페이지] [--mine]` | 서비스 목록·검색. `--mine`은 이 컴퓨터에서 올린 글만 | 목록 화면, `list_posts`, `showcase:browse` |
+| `showcase show <번호>` | 소개 글 전체와 댓글 | 상세 화면, `get_post` |
+| `showcase post [--from-repo [경로]] [항목 옵션]` | 서비스 소개 글 올리기 | 등록 폼, `create_post`, `showcase:post` |
+| `showcase edit <번호> [항목 옵션]` | 일부 항목만 수정 | 수정 화면, `update_post`, `showcase:update` |
+| `showcase delete <번호>` | 삭제(확인 후) | 삭제 팝업, `delete_post` |
+| `showcase comment <번호> "내용"` | 댓글 | 댓글 폼, `add_comment` |
+| `showcase check [번호...] [--all]` | 배포·GitHub·데모 영상 링크가 열리는지 점검. 깨진 링크가 있으면 종료 코드 1 | `showcase:update`의 링크 점검 |
+| `showcase open [번호]` | 브라우저로 열기 | |
+| `showcase config [set\|unset <키> <값>]` | 설정 보기·바꾸기 | 플러그인 Configure |
+
+모든 명령에 `--json`(결과를 JSON으로)과 `--url`(다른 게시판 주소)을 붙일 수 있습니다.
+
+항목 옵션: `--title`, `--author`, `--github`, `--deploy`, `--demo`, `--description` 또는 `--description-file <파일|->`, `--password`
+
+## 서비스 올리기
+
+```bash
+cd 내-프로젝트
+showcase post --from-repo
+```
+
+`--from-repo`는 `showcase:post` 스킬과 같은 순서로, 확인되는 값만 채웁니다.
+
+| 항목 | 어디서 찾나 |
+|---|---|
+| GitHub | `git remote get-url origin` (SSH 주소도 https로 바꿈) |
+| 배포 링크 | `gh repo view`의 homepageUrl → README의 vercel.app·netlify.app·github.io 등 주소 |
+| 데모 영상 | README의 YouTube·Vimeo·.mp4 링크 |
+| 저자 | `gh api user` → `git config user.name` |
+| 서비스 이름 | README 첫 `# 제목` → 폴더 이름 |
+| 설명 | README 제목 아래 소개 부분을 초안으로 |
+
+찾지 못한 항목은 터미널에서 물어봅니다. 옵션으로 준 값이 항상 우선합니다. 게시 전에:
+- 같은 이름이나 같은 GitHub 주소의 글이 있는지 확인합니다.
+- 링크가 열리는지 GET으로 점검합니다.
+- 미리보기를 보여 주고 확인을 받습니다.
+
+스크립트에서 쓸 때는 모든 항목을 옵션으로 주고 `-y`를 붙입니다.
+
+```bash
+showcase post -y \
+  --title "날씨 한눈에" --author "홍길동" \
+  --github https://github.com/me/weather --deploy https://weather.vercel.app \
+  --demo https://youtu.be/xxxxxxxxxxx --description-file intro.txt
+```
+
+## 비밀번호
+
+글마다 비밀번호가 있고 수정·삭제할 때 필요합니다. `post`에서 `--password`를 주지 않으면 자동으로 만들어 알려 주고 `~/.showcase-board/post-passwords.json`에 저장합니다. 이후 `edit`·`delete`는 저장된 비밀번호를 알아서 씁니다.
+
+Claude Code 플러그인이 저장한 비밀번호(`~/.claude/plugins/data/showcase-showcase/post-passwords.json`)도 읽습니다. 그래서 Claude가 올린 글도 CLI로 고칠 수 있습니다. 웹에서 올린 글은 `--password`로 비밀번호를 주세요.
+
+## 설정
+
+| 무엇 | 방법 | 기본값 |
+|---|---|---|
+| 게시판 주소 | `showcase config set url <주소>` 또는 환경변수 `SHOWCASE_URL` | https://board-psi-cyan.vercel.app |
+| 댓글 기본 작성자 | `showcase config set author <이름>` 또는 `SHOWCASE_AUTHOR` | git user.name → 익명 |
+| 관리자 토큰 | 환경변수 `BOARD_API_TOKEN` (파일에 저장하지 않음) | 없음 |
+| 데이터 폴더 | 환경변수 `SHOWCASE_DATA_DIR` | `~/.showcase-board` |
+
+## 개발
+
+```bash
+cd cli
+uv run showcase --help
+SHOWCASE_URL=http://127.0.0.1:8000 uv run showcase list   # 로컬 게시판(web/)에 붙이기
+```
