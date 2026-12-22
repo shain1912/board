@@ -7,6 +7,17 @@
 
 게시판: https://board-psi-cyan.vercel.app
 
+쓰는 방법은 네 가지이며 규칙은 모두 같습니다.
+
+| 방법 | 대상 | 시작하기 |
+|---|---|---|
+| 웹 | 사람 | [서비스 등록](https://board-psi-cyan.vercel.app/posts/new) |
+| Claude Code 플러그인 | Claude (스킬 + MCP) | [아래](#claude-code-플러그인-설치) · [plugin/](plugin/README.md) |
+| CLI | 터미널·스크립트 | `uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"` · [cli/](cli/README.md) |
+| JSON API | 다른 프로그램 | [아래](#json-api) |
+
+LLM·에이전트용 안내는 [/llms.txt](https://board-psi-cyan.vercel.app/llms.txt)에 있습니다. 항목 규칙, API, 도구, 최근 소개된 서비스 목록을 담고 있습니다.
+
 ## Claude Code 플러그인 설치
 
 필요한 것: [uv](https://docs.astral.sh/uv/getting-started/installation/) (MCP 서버 실행용)
@@ -52,15 +63,32 @@ Claude Code 2.1.275 이상이면 한 줄로도 됩니다.
 | 댓글 작성자 이름 | Claude | |
 | 관리자 토큰 | (비움) | 관리자 전용. 모든 글을 수정·삭제 가능 |
 
+## CLI
+
+```bash
+uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"
+
+showcase list -q 날씨              # 목록·검색
+showcase post --from-repo         # 지금 저장소 정보로 채워서 올리기 (확인 후 게시)
+showcase edit 3 --deploy https://새-주소.vercel.app
+showcase check --all              # 링크 점검
+```
+
+플러그인이 저장한 글 비밀번호도 읽기 때문에 Claude가 올린 글을 CLI로 고칠 수 있습니다. 자세한 내용은 [cli/README.md](cli/README.md)를 보세요.
+
 ## 저장소 구조
 
 ```
 .claude-plugin/marketplace.json   플러그인 마켓플레이스
-plugin/                           플러그인 (showcase)
+plugin/                           Claude Code 플러그인 (showcase)
   .claude-plugin/plugin.json      매니페스트: 스킬 + MCP 서버 + 사용자 설정
   skills/{post,update,browse}/    스킬
   mcp/                            MCP 서버 (Python, uv)
+cli/                              CLI (showcase 명령, Python, uv)
 web/                              게시판 (FastAPI + Jinja2, Vercel 배포)
+  src/board_web/llms.txt          /llms.txt 원본
+docs/test-report/                 실배포 테스트 보고서와 스크린샷
+CHANGELOG.md                      변경 기록
 ```
 
 ## 게시판 개발·배포
@@ -84,3 +112,8 @@ uv run board-web          # http://127.0.0.1:8000, web/board.db (SQLite)
 | PATCH | `/api/posts/{id}` `{...수정할 항목, password}` | 글 비밀번호 또는 관리자 |
 | DELETE | `/api/posts/{id}` (헤더 `X-Post-Password`) | 글 비밀번호 또는 관리자 |
 | POST | `/api/posts/{id}/comments` `{content, author}` | - |
+| GET | `/llms.txt` | - (LLM·에이전트용 안내) |
+
+## 테스트
+
+2026-12-22 실배포 환경에서 플러그인·스킬·MCP 도구·웹 화면·보안 규칙 45개 항목을 확인했습니다. [테스트 보고서](docs/test-report/README.md)

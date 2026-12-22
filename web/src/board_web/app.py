@@ -173,6 +173,37 @@ def _form_page(request: Request, post: dict | None, draft: dict, errors: list[st
         {"post": post, "d": draft, "errors": errors, "labels": FIELD_LABELS}, status_code=status)
 
 
+# ---------- llms.txt ----------
+
+LLMS_TXT = (HERE / "llms.txt").read_text(encoding="utf-8")
+
+
+def _public_base(request: Request) -> str:
+    host = request.url.netloc
+    local = host.split(":")[0] in ("127.0.0.1", "localhost", "[::1]")
+    return f"{request.url.scheme if local else 'https'}://{host}"
+
+
+@app.get("/llms.txt")
+def llms_txt(request: Request):
+    """LLM·에이전트용 사이트 안내(llmstxt.org 형식). 최근 소개된 서비스 목록을 덧붙인다."""
+    base = _public_base(request)
+    text = LLMS_TXT.replace("{BASE}", base)
+    posts, total = db.list_posts("", 1, 30)
+    lines = [f"## 최근 소개된 서비스 (전체 {total}개 중 최신 {len(posts)}개)", ""]
+    if not posts:
+        lines.append("아직 소개된 서비스가 없습니다.")
+    for p in posts:
+        summary = " ".join(p["description"].split())
+        summary = summary[:120] + ("…" if len(summary) > 120 else "")
+        title = p["title"].replace("[", "(").replace("]", ")")
+        lines.append(f"- [{title}]({base}/posts/{p['id']}): {p['author']} · {summary} 배포: {p['deploy_url']}")
+    section = "\n".join(lines) + "\n\n"
+    text = text.replace("## Optional", section + "## Optional", 1)
+    return Response(text, media_type="text/plain; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=300"})
+
+
 # ---------- HTML pages ----------
 
 @app.get("/")
