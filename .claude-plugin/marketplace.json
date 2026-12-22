@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "showcase",
+  "owner": { "name": "shain1912", "url": "https://github.com/shain1912" },
+  "metadata": {
+    "description": "웹 서비스 쇼케이스 게시판용 Claude Code 플러그인"
+  },
+  "plugins": [
+    {
+      "name": "showcase",
+      "source": "./plugin",
+      "description": "작업 중인 웹 서비스를 쇼케이스 게시판에 소개하고 수정·점검·둘러보는 스킬 + MCP 서버",
+      "category": "productivity"
+    }
+  ]
+}

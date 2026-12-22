@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "showcase",
+  "displayName": "서비스 쇼케이스",
+  "version": "0.1.0",
+  "description": "웹 서비스 쇼케이스 게시판에 작업 중인 서비스를 소개하고(GitHub·배포 링크·데모 영상·저자·설명), 글을 수정·점검·둘러보는 스킬과 MCP 서버",
+  "author": { "name": "shain1912", "url": "https://github.com/shain1912" },
+  "homepage": "https://board-psi-cyan.vercel.app",
+  "repository": "https://github.com/shain1912/board",
+  "license": "MIT",
+  "keywords": ["showcase", "portfolio", "board", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": {
+    "board": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--frozen", "--directory", "${CLAUDE_PLUGIN_ROOT}/mcp", "board-mcp"],
+      "env": {
+        "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
+        "BOARD_DATA_DIR": "${CLAUDE_PLUGIN_DATA}",
+        "BOARD_URL": "${user_config.board_url}",
+        "BOARD_AUTHOR": "${user_config.comment_author}",
+        "BOARD_API_TOKEN": "${user_config.admin_token}"
+      }
+    }
+  },
+  "userConfig": {
+    "board_url": {
+      "type": "string",
+      "title": "게시판 주소",
+      "description": "쇼케이스 게시판 주소. 직접 띄운 게시판을 쓸 때만 바꾸세요.",
+      "default": "https://board-psi-cyan.vercel.app"
+    },
+    "comment_author": {
+      "type": "string",
+      "title": "댓글 작성자 이름",
+      "description": "Claude가 댓글을 달 때 기본으로 쓸 이름",
+      "default": "Claude"
+    },
+    "admin_token": {
+      "type": "string",
+      "title": "관리자 토큰 (선택)",
+      "description": "게시판 관리자만 입력하세요. 모든 글을 수정·삭제할 수 있습니다. 일반 사용자는 비워 두면 됩니다.",
+      "sensitive": true,
+      "required": false
+    }
+  }
+}

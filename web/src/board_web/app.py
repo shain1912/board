@@ -9,7 +9,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
+from fastapi import FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -145,12 +145,9 @@ def check_password(post: dict, password: str) -> bool:
     return hmac.compare_digest(attempt, digest)
 
 
-def require_token(authorization: str = Header("")) -> None:
-    if not API_TOKEN:
-        return
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not is_admin(token.strip()):
-        raise HTTPException(401, "invalid or missing API token", headers={"WWW-Authenticate": "Bearer"})
+def bearer_is_admin(authorization: str) -> bool:
+    scheme, _, token = (authorization or "").partition(" ")
+    return scheme.lower() == "bearer" and is_admin(token.strip())
 
 
 def _post_or_404(post_id: int, **kw) -> dict:
@@ -243,7 +240,9 @@ def comment(post_id: int, content: str = Form(""), author: str = Form(""), websi
     return RedirectResponse(f"/posts/{post_id}#comments", status_code=303)
 
 
-# ---------- JSON API (reads public, writes need Bearer token) ----------
+# ---------- JSON API ----------
+# Reads are public. Writes work like the web form: each post has its own password
+# (required on create, checked on update/delete). A Bearer admin token bypasses the password.
 
 class PostIn(BaseModel):
     title: str
@@ -252,6 +251,7 @@ class PostIn(BaseModel):
     github_url: str
     deploy_url: str
     demo_url: str
+    password: str | None = None
 
 
 class PostPatch(BaseModel):
@@ -261,6 +261,7 @@ class PostPatch(BaseModel):
     github_url: str | None = None
     deploy_url: str | None = None
     demo_url: str | None = None
+    password: str | None = None
 
 
 class CommentIn(BaseModel):
@@ -275,6 +276,12 @@ def _check(data: dict, partial: bool = False) -> dict:
     return clean
 
 
+def _authorize(post: dict, authorization: str, password: str | None) -> None:
+    if bearer_is_admin(authorization) or check_password(post, password or ""):
+        return
+    raise HTTPException(403, "비밀번호가 맞지 않습니다. (글 작성 때 정한 비밀번호 또는 관리자 토큰 필요)")
+
+
 @app.get("/api/posts")
 def api_list(q: str = "", page: int = 1, per_page: int = PER_PAGE):
     page = max(page, 1)
@@ -287,28 +294,35 @@ def api_get(post_id: int):
     return _post_or_404(post_id)
 
 
-@app.post("/api/posts", status_code=201, dependencies=[Depends(require_token)])
-def api_create(body: PostIn):
-    return _post_or_404(db.create_post(_check(body.model_dump())))
+@app.post("/api/posts", status_code=201)
+def api_create(body: PostIn, authorization: str = Header("")):
+    data = body.model_dump()
+    password = data.pop("password") or ""
+    clean = _check(data)
+    if len(password) < 4 and not bearer_is_admin(authorization):
+        raise HTTPException(422, ["비밀번호는 4자 이상이어야 합니다. (수정·삭제할 때 필요)"])
+    return _post_or_404(db.create_post(clean, hash_password(password) if password else None))
 
 
-@app.patch("/api/posts/{post_id}", dependencies=[Depends(require_token)])
-def api_update(post_id: int, body: PostPatch):
-    clean = _check(body.model_dump(exclude_none=True), partial=True)
+@app.patch("/api/posts/{post_id}")
+def api_update(post_id: int, body: PostPatch, authorization: str = Header("")):
+    data = body.model_dump(exclude_none=True)
+    password = data.pop("password", None)
+    _authorize(_post_or_404(post_id, with_secret=True), authorization, password)
+    clean = _check(data, partial=True)
     if not clean:
         raise HTTPException(422, ["수정할 항목이 없습니다."])
-    if not db.update_post(post_id, clean):
-        raise HTTPException(404, "post not found")
+    db.update_post(post_id, clean)
     return _post_or_404(post_id)
 
 
-@app.delete("/api/posts/{post_id}", status_code=204, dependencies=[Depends(require_token)])
-def api_delete(post_id: int):
-    if not db.delete_post(post_id):
-        raise HTTPException(404, "post not found")
+@app.delete("/api/posts/{post_id}", status_code=204)
+def api_delete(post_id: int, authorization: str = Header(""), x_post_password: str = Header("")):
+    _authorize(_post_or_404(post_id, with_secret=True), authorization, x_post_password)
+    db.delete_post(post_id)
 
 
-@app.post("/api/posts/{post_id}/comments", status_code=201, dependencies=[Depends(require_token)])
+@app.post("/api/posts/{post_id}/comments", status_code=201)
 def api_comment(post_id: int, body: CommentIn):
     if not body.content.strip():
         raise HTTPException(422, ["댓글 내용이 비어 있습니다."])

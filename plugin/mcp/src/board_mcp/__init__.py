@@ -1,0 +1,196 @@
+"""MCP server that lets Claude Code read and publish posts on the web-service showcase board.
+
+Every post has its own password (needed to edit/delete it). When Claude creates a post,
+this server generates the password, keeps it in a local file, and reuses it automatically
+for later edits and deletes. An optional admin token bypasses passwords.
+"""
+
+import json
+import logging
+import os
+import secrets
+from pathlib import Path
+from typing import Any
+
+import httpx
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+DEFAULT_URL = "https://board-psi-cyan.vercel.app"
+BOARD_URL = (os.environ.get("BOARD_URL") or DEFAULT_URL).rstrip("/")
+COMMENT_AUTHOR = os.environ.get("BOARD_AUTHOR") or "Claude"
+ADMIN_TOKEN = os.environ.get("BOARD_API_TOKEN") or ""
+DATA_DIR = Path(os.environ.get("BOARD_DATA_DIR") or Path.home() / ".showcase-board")
+PASSWORDS_FILE = DATA_DIR / "post-passwords.json"
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+mcp = MCPServer(
+    "board",
+    instructions=(
+        "웹 서비스 쇼케이스 게시판입니다. 글 하나는 웹 서비스 하나를 소개하며 "
+        "title(서비스 이름), author(저자), description(설명), github_url, deploy_url, demo_url(데모 영상) "
+        "6개 항목이 모두 필수입니다. URL은 http(s) 주소여야 하고 github_url은 github.com 주소여야 합니다. "
+        "모르는 항목을 지어내지 말고 사용자에게 물어보세요. 게시판은 공개 사이트이므로 글을 올리거나 "
+        "고치거나 지우기 전에 사용자 확인을 받으세요. "
+        f"게시판 주소: {BOARD_URL}. 설명은 일반 텍스트이며 줄바꿈이 그대로 표시됩니다."
+    ),
+)
+
+
+# ---------- local password store ----------
+
+def _store_key(post_id: int) -> str:
+    return f"{BOARD_URL}#{post_id}"
+
+
+def _load_passwords() -> dict[str, str]:
+    try:
+        return json.loads(PASSWORDS_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _save_password(post_id: int, password: str | None) -> None:
+    data = _load_passwords()
+    if password is None:
+        data.pop(_store_key(post_id), None)
+    else:
+        data[_store_key(post_id)] = password
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    PASSWORDS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        PASSWORDS_FILE.chmod(0o600)
+    except OSError:
+        pass
+
+
+def _password_for(post_id: int, given: str | None) -> str | None:
+    return given or _load_passwords().get(_store_key(post_id))
+
+
+# ---------- HTTP ----------
+
+def _request(method: str, path: str, headers: dict | None = None, **kwargs: Any) -> Any:
+    headers = dict(headers or {})
+    if ADMIN_TOKEN:
+        headers["Authorization"] = f"Bearer {ADMIN_TOKEN}"
+    try:
+        r = httpx.request(method, f"{BOARD_URL}{path}", headers=headers, timeout=20, **kwargs)
+    except httpx.HTTPError as e:
+        raise ToolError(f"게시판 서버({BOARD_URL})에 연결할 수 없습니다: {e}") from e
+    if r.status_code == 403:
+        raise ToolError(
+            "이 글의 비밀번호가 없거나 틀렸습니다. 다른 곳(웹 등)에서 올린 글이면 그때 정한 비밀번호를 "
+            "password 인자로 넘기세요."
+        )
+    if r.status_code == 404:
+        raise ToolError("해당 글을 찾을 수 없습니다.")
+    if r.status_code == 422:
+        detail = r.json().get("detail")
+        if isinstance(detail, list) and all(isinstance(d, str) for d in detail):
+            raise ToolError("입력값을 확인하세요: " + " / ".join(detail))
+        raise ToolError(f"입력값 오류: {detail}")
+    if r.is_error:
+        raise ToolError(f"게시판 서버 오류 {r.status_code}: {r.text[:500]}")
+    return r.json() if r.content else None
+
+
+def _with_url(post: dict) -> dict:
+    post["url"] = f"{BOARD_URL}/posts/{post['id']}"
+    return post
+
+
+# ---------- tools ----------
+
+@mcp.tool()
+def list_posts(query: str = "", page: int = 1) -> dict:
+    """소개된 서비스 목록을 최신순으로 가져온다(페이지당 12개). query로 서비스 이름·설명·저자를 검색한다."""
+    data = _request("GET", "/api/posts", params={"q": query, "page": page})
+    data["posts"] = [_with_url(p) for p in data["posts"]]
+    return data
+
+
+@mcp.tool()
+def get_post(post_id: int) -> dict:
+    """서비스 소개 글 하나의 전체 내용과 댓글을 가져온다."""
+    post = _with_url(_request("GET", f"/api/posts/{post_id}"))
+    post["password_saved_locally"] = _store_key(post_id) in _load_passwords()
+    return post
+
+
+@mcp.tool()
+def create_post(
+    title: str, author: str, description: str, github_url: str, deploy_url: str, demo_url: str,
+    password: str | None = None,
+) -> dict:
+    """웹 서비스 소개 글을 새로 올린다. 앞의 6개 항목 모두 필수.
+
+    title: 서비스 이름 (최대 100자)
+    author: 서비스를 만든 사람/팀 (최대 50자). Claude가 아니라 실제 저자.
+    description: 서비스 설명 (일반 텍스트, 줄바꿈 유지)
+    github_url: https://github.com/... 저장소 주소
+    deploy_url: 배포된 서비스 주소
+    demo_url: 데모 영상 주소 (YouTube·Vimeo는 페이지에 바로 임베드됨)
+    password: 웹에서 수정·삭제할 때 쓸 비밀번호(4자 이상). 생략하면 자동 생성한다.
+              어느 쪽이든 이 컴퓨터에 저장되어 이후 update_post/delete_post에 자동으로 쓰인다.
+    """
+    password = password or secrets.token_urlsafe(9)
+    body = {"title": title, "author": author, "description": description, "github_url": github_url,
+            "deploy_url": deploy_url, "demo_url": demo_url, "password": password}
+    post = _with_url(_request("POST", "/api/posts", json=body))
+    _save_password(post["id"], password)
+    post["password"] = password
+    post["note"] = "웹에서 수정·삭제할 때 이 비밀번호가 필요합니다. 사용자에게 알려 주세요."
+    return post
+
+
+@mcp.tool()
+def update_post(
+    post_id: int,
+    title: str | None = None,
+    author: str | None = None,
+    description: str | None = None,
+    github_url: str | None = None,
+    deploy_url: str | None = None,
+    demo_url: str | None = None,
+    password: str | None = None,
+) -> dict:
+    """서비스 소개 글의 일부 항목을 수정한다. 주지 않은 항목은 그대로 둔다.
+
+    password는 이 컴퓨터에서 올린 글이면 생략한다(저장된 비밀번호를 쓴다).
+    """
+    body = {k: v for k, v in {
+        "title": title, "author": author, "description": description,
+        "github_url": github_url, "deploy_url": deploy_url, "demo_url": demo_url,
+    }.items() if v is not None}
+    if not body:
+        raise ToolError("수정할 항목을 하나 이상 주세요.")
+    pw = _password_for(post_id, password)
+    if pw:
+        body["password"] = pw
+    post = _with_url(_request("PATCH", f"/api/posts/{post_id}", json=body))
+    if password:
+        _save_password(post_id, password)
+    return post
+
+
+@mcp.tool()
+def delete_post(post_id: int, password: str | None = None) -> str:
+    """서비스 소개 글을 삭제한다(댓글도 함께 삭제됨). 되돌릴 수 없으니 사용자 확인 후에만 호출한다.
+
+    password는 이 컴퓨터에서 올린 글이면 생략한다(저장된 비밀번호를 쓴다).
+    """
+    pw = _password_for(post_id, password)
+    _request("DELETE", f"/api/posts/{post_id}", headers={"X-Post-Password": pw} if pw else None)
+    _save_password(post_id, None)
+    return f"{post_id}번 글을 삭제했습니다."
+
+
+@mcp.tool()
+def add_comment(post_id: int, content: str, author: str = COMMENT_AUTHOR) -> dict:
+    """서비스 소개 글에 댓글을 단다."""
+    return _with_url(_request("POST", f"/api/posts/{post_id}/comments", json={"content": content, "author": author}))
+
+
+def main() -> None:
+    mcp.run()

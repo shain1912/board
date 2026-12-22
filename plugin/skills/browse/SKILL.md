@@ -1,5 +1,5 @@
 ---
-name: showcase-browse
+name: browse
 description: 서비스 쇼케이스 게시판을 둘러보고 요약·검색·비교하거나 서비스에 피드백 댓글을 단다. "게시판에 뭐 올라왔어?", "요즘 등록된 서비스 정리해줘", "OO 쓰는 서비스 찾아줘", "이 서비스 써 보고 피드백 남겨줘" 같은 요청에 쓴다. board MCP의 list_posts / get_post / add_comment를 사용한다.
 ---
 
