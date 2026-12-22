@@ -79,9 +79,12 @@ input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent
 .delete { position: relative; }
 .delete summary { list-style: none; }
 .delete summary::-webkit-details-marker { display: none; }
-.delete form { position: absolute; right: 0; top: calc(100% + 6px); display: flex; gap: 6px; background: var(--card);
+.delete form { position: absolute; right: 0; top: calc(100% + 6px); width: max-content; background: var(--card);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.08); z-index: 5; }
-.delete form input { width: 150px; }
+.delete-row { display: flex; gap: 6px; }
+.delete-row input { width: 160px; }
+.delete-row .btn { white-space: nowrap; flex-shrink: 0; }
+.delete-error { margin: 0 0 8px; color: var(--danger); font-size: 13px; }
 
 .comments h2 { font-size: 16px; margin: 0 0 12px; }
 .comment { padding: 12px 0; border-bottom: 1px solid var(--line); }

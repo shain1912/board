@@ -25,7 +25,7 @@ description: 지금 작업 중인(또는 사용자가 가리킨) 웹 서비스�
 - **GitHub 링크**: `git remote get-url origin` → `https://github.com/<owner>/<repo>` 형태로 정규화한다 (`.git` 제거, `git@github.com:a/b` → `https://github.com/a/b`).
   `gh repo view --json visibility,homepageUrl,description`로 공개 여부도 확인한다. **PRIVATE이면** 방문자가 코드를 볼 수 없다고 알리고 그대로 올릴지 묻는다.
 - **배포 링크**: 순서대로 찾는다. `gh repo view`의 `homepageUrl` → README에 적힌 배포 주소 → `.vercel/project.json`이 있으면 `vercel project inspect` / `vercel ls --prod` → `package.json`의 `homepage`.
-  찾았으면 `curl -sI -o /dev/null -w "%{http_code}" <url>`로 열리는지 확인한다. 2xx/3xx가 아니면 사용자에게 알린다.
+  찾았으면 `curl -sL -o /dev/null -w "%{http_code}" --max-time 15 <url>`로 열리는지 확인한다. HEAD(`-I`)는 쓰지 않는다. HEAD를 거절(405)하는 서버가 많아 멀쩡한 링크를 깨졌다고 오판한다. 2xx/3xx가 아니면 사용자에게 알린다.
 - **데모 영상**: README에서 YouTube/Vimeo/영상 링크를 찾는다. 없으면 사용자에게 묻는다.
 - **저자**: `gh api user --jq '.name // .login'` 또는 `git config user.name`을 후보로 두고 사용자에게 확인받는다.
 - **서비스 이름**: README 제목, `package.json`/`pyproject.toml`의 name, 사이트 `<title>` 순서로 후보를 잡는다.

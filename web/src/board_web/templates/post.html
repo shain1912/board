@@ -36,12 +36,14 @@
     <details id="delete" class="delete" {% if error %}open{% endif %}>
       <summary class="btn danger">삭제</summary>
       <form method="post" action="/posts/{{ post.id }}/delete" onsubmit="return confirm('이 서비스 소개를 삭제할까요?')">
-        <input name="password" type="password" required placeholder="비밀번호">
-        <button class="btn danger">삭제 확인</button>
+        {% if error %}<p class="delete-error" role="alert">{{ error }}</p>{% endif %}
+        <div class="delete-row">
+          <input name="password" type="password" required placeholder="비밀번호" {% if error %}autofocus{% endif %}>
+          <button class="btn danger">삭제 확인</button>
+        </div>
       </form>
     </details>
   </div>
-  {% if error %}<p class="error right">{{ error }}</p>{% endif %}
 </article>
 
 <section id="comments" class="comments">

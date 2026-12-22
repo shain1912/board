@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import FastAPI, Form, Header, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -37,7 +37,7 @@ app = FastAPI(title="서비스 쇼케이스", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["dt"] = lambda s: s.replace("T", " ")[:16] if s else ""
-templates.env.filters["host"] = lambda u: urlparse(u).netloc.removeprefix("www.") + urlparse(u).path.rstrip("/")
+templates.env.filters["host"] = lambda u: u.split("://", 1)[-1].removeprefix("www.").rstrip("/")
 
 _db_ready = False
 
@@ -50,6 +50,16 @@ async def ensure_db(request: Request, call_next):
         db.init_db()
         _db_ready = True
     return await call_next(request)
+
+
+@app.middleware("http")
+async def head_as_get(request: Request, call_next):
+    # Link checkers (curl -I, uptime monitors) send HEAD; answer like GET without a body.
+    if request.method != "HEAD":
+        return await call_next(request)
+    request.scope["method"] = "GET"
+    response = await call_next(request)
+    return Response(status_code=response.status_code, headers=dict(response.headers))
 
 
 # ---------- validation ----------
@@ -73,7 +83,7 @@ def validate(data: dict, partial: bool = False) -> tuple[dict, list[str]]:
         value = data.get(field)
         if value is None and partial:
             continue
-        value = (value or "").strip()
+        value = (value or "").replace("\r\n", "\n").strip()
         if not value:
             errors.append(f"{_josa(label, '은는')} 필수입니다.")
             continue
