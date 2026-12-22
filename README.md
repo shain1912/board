@@ -1,20 +1,22 @@
 # 서비스 쇼케이스
 
-직접 만든 웹 서비스를 소개하는 게시판과, Claude Code에서 바로 글을 올리는 플러그인입니다.
+직접 만든 웹 서비스를 소개하는 게시판입니다. 백엔드(FastAPI REST API + 원격 MCP) 하나에 웹(React)·앱(Expo)·Claude Code 플러그인·CLI가 붙습니다.
 글 하나가 서비스 하나이며 아래 항목이 **모두 필수**입니다.
 
 서비스 이름 · 저자 · 설명 · GitHub 링크 · 배포 링크 · 데모 영상
 
 게시판: https://board-psi-cyan.vercel.app
 
-쓰는 방법은 네 가지이며 규칙은 모두 같습니다.
+쓰는 방법은 여러 가지이며 규칙은 모두 같습니다. 검증은 백엔드 한 곳에서 합니다.
 
 | 방법 | 대상 | 시작하기 |
 |---|---|---|
-| 웹 | 사람 | [서비스 등록](https://board-psi-cyan.vercel.app/posts/new) |
+| 웹 (React) | 사람 | [서비스 등록](https://board-psi-cyan.vercel.app/posts/new) · [frontend/](frontend/) |
+| 앱 (Expo, Android·iOS) | 사람 | [mobile/](mobile/README.md) |
+| 원격 MCP | MCP를 붙일 수 있는 모든 에이전트 | `claude mcp add --transport http showcase https://board-psi-cyan.vercel.app/mcp` |
 | Claude Code 플러그인 | Claude (스킬 + MCP) | [아래](#claude-code-플러그인-설치) · [plugin/](plugin/README.md) |
 | CLI | 터미널·스크립트 | `uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"` · [cli/](cli/README.md) |
-| JSON API | 다른 프로그램 | [아래](#json-api) |
+| REST API | 다른 프로그램 | [아래](#rest-api) · [API 문서](https://board-psi-cyan.vercel.app/api/docs) |
 
 LLM·에이전트용 안내는 [/llms.txt](https://board-psi-cyan.vercel.app/llms.txt)에 있습니다. 항목 규칙, API, 도구, 최근 소개된 서비스 목록을 담고 있습니다.
 
@@ -79,40 +81,75 @@ showcase check --all              # 링크 점검
 ## 저장소 구조
 
 ```
+backend/                          API 서버 (FastAPI, Vercel Python)
+  src/board_api/service.py        검증·권한·출력 규칙 (REST와 MCP가 같이 씀)
+  src/board_api/api.py            REST /api/v1, /llms.txt, /prompt.txt, /mcp 연결
+  src/board_api/mcp_server.py     원격 MCP (Streamable HTTP, stateless)
+  src/board_api/db.py             Postgres(Neon) / SQLite
+  src/board_api/llms.txt          /llms.txt 원본
+  tests/                          pytest (REST·MCP)
+frontend/                         웹 (React 19 + Vite + React Router)
+mobile/                           앱 (Expo SDK 58 + Expo Router)
+vercel.json                       Vercel Services: frontend + backend를 한 프로젝트로 배포
+plugin/                           Claude Code 플러그인 (스킬 + stdio MCP)
+cli/                              CLI (showcase 명령)
 .claude-plugin/marketplace.json   플러그인 마켓플레이스
-plugin/                           Claude Code 플러그인 (showcase)
-  .claude-plugin/plugin.json      매니페스트: 스킬 + MCP 서버 + 사용자 설정
-  skills/{post,update,browse}/    스킬
-  mcp/                            MCP 서버 (Python, uv)
-cli/                              CLI (showcase 명령, Python, uv)
-web/                              게시판 (FastAPI + Jinja2, Vercel 배포)
-  src/board_web/llms.txt          /llms.txt 원본
-docs/test-report/                 실배포 테스트 보고서와 스크린샷
-CHANGELOG.md                      변경 기록
+docs/test-report/                 테스트 보고서와 스크린샷
 ```
 
-## 게시판 개발·배포
+```
+ 브라우저 ─ React ─┐
+ Android/iOS 앱 ───┼─ /api/v1 (REST) ─┐
+ CLI·플러그인 ─────┘ (/api 옛 경로)    ├─ service.py ─ db.py ─ Neon Postgres
+ 에이전트 ───────── /mcp (원격 MCP) ──┘
+```
+
+## 개발
 
 ```bash
-cd web
-uv run board-web          # http://127.0.0.1:8000, web/board.db (SQLite)
+# 백엔드 (http://127.0.0.1:8000, SQLite)
+cd backend && BOARD_DB=./board.db uv run board-api
+uv run pytest
+
+# 웹 (http://127.0.0.1:5173, /api·/mcp·/llms.txt를 백엔드로 프록시)
+cd frontend && npm install && npm run dev
+
+# 앱 (Expo Go) — 운영 API가 기본, 로컬 백엔드는 EXPO_PUBLIC_API_URL로
+cd mobile && npm install && npx expo start
 ```
 
-- 배포: Vercel (root directory `web`) + Neon Postgres. `master`에 push하면 자동 배포됩니다.
-- 환경변수: `DATABASE_URL` (있으면 Postgres), `BOARD_API_TOKEN` (관리자 토큰), `BOARD_DB`, `BOARD_PORT`, `BOARD_RELOAD=1`
+## 배포
 
-### JSON API
+Vercel 프로젝트 하나에 [Services](https://vercel.com/docs/services)(베타)로 웹과 API를 함께 배포합니다. `master`에 push하면 자동 배포됩니다.
 
-읽기는 공개입니다. 쓰기는 웹 폼과 같은 규칙으로, 글마다 비밀번호를 쓰고 관리자 토큰(`Authorization: Bearer`)이 있으면 비밀번호 없이 됩니다.
+| 경로 | 서비스 |
+|---|---|
+| `/api/*`, `/mcp`, `/llms.txt`, `/prompt.txt` | backend (FastAPI) |
+| 그 밖의 모든 경로 | frontend (Vite 빌드, SPA 폴백) |
 
-| 메서드 | 경로 | 권한 |
+- 프로젝트 설정: root directory는 저장소 루트, framework는 `services`
+- 환경변수: `DATABASE_URL` (Neon), `BOARD_API_TOKEN` (관리자 토큰), 로컬은 `BOARD_DB`, `BOARD_PORT`, `BOARD_RELOAD=1`
+
+## REST API
+
+전체 스키마: [/api/docs](https://board-psi-cyan.vercel.app/api/docs) (OpenAPI: `/api/openapi.json`). 읽기는 공개이고, 쓰기는 글마다 비밀번호를 쓰며 관리자 토큰(`Authorization: Bearer`)이 있으면 비밀번호 없이 됩니다. 오류는 `{"detail": ...}`이고 422면 한국어 메시지 목록입니다.
+
+| 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/api/posts?q=&page=&per_page=`, `/api/posts/{id}` | - |
-| POST | `/api/posts` `{title, author, description, github_url, deploy_url, demo_url, password}` | password 4자 이상 |
-| PATCH | `/api/posts/{id}` `{...수정할 항목, password}` | 글 비밀번호 또는 관리자 |
-| DELETE | `/api/posts/{id}` (헤더 `X-Post-Password`) | 글 비밀번호 또는 관리자 |
-| POST | `/api/posts/{id}/comments` `{content, author}` | - |
-| GET | `/llms.txt` | - (LLM·에이전트용 안내) |
+| GET | `/api/v1/posts?q=&page=&per_page=` | 목록·검색 (요약, `video` 포함) |
+| GET | `/api/v1/posts/{id}?track=true` | 글과 댓글 (`track`이면 조회수 +1) |
+| POST | `/api/v1/posts` | 등록 `{title, author, description, github_url, deploy_url, demo_url, password}` → 201 |
+| PATCH | `/api/v1/posts/{id}` | 수정 `{...바꿀 항목, password}` |
+| POST | `/api/v1/posts/{id}/auth` | 비밀번호 확인 `{password}` → 204 |
+| DELETE | `/api/v1/posts/{id}` | 삭제 (헤더 `X-Post-Password`) → 204 |
+| POST | `/api/v1/posts/{id}/comments` | 댓글 `{content, author}` → 201 |
+| GET | `/api/v1/meta` | 항목 규칙, 링크, 에이전트용 프롬프트 |
+
+`/api/posts…`(v1 없음)도 같은 동작으로 남겨 두어 이전 플러그인·CLI가 그대로 동작합니다.
+
+### 원격 MCP
+
+`https://board-psi-cyan.vercel.app/mcp` (Streamable HTTP, stateless, JSON 응답). 도구는 `list_posts`, `get_post`, `create_post`, `update_post`, `delete_post`, `add_comment`, 리소스는 `showcase://llms.txt`. `Authorization: Bearer <관리자 토큰>`을 붙이면 비밀번호 없이 수정·삭제됩니다.
 
 ## 테스트
 

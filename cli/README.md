@@ -112,5 +112,5 @@ Claude Code 플러그인이 저장한 비밀번호(`~/.claude/plugins/data/showc
 ```bash
 cd cli
 uv run showcase --help
-SHOWCASE_URL=http://127.0.0.1:8000 uv run showcase list   # 로컬 게시판(web/)에 붙이기
+SHOWCASE_URL=http://127.0.0.1:8000 uv run showcase list   # 로컬 백엔드(backend/)에 붙이기
 ```

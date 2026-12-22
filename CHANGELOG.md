@@ -1,5 +1,23 @@
 # 변경 기록
 
+## 2026-12-22: 프런트엔드·백엔드 분리, React 웹, Expo 앱, API v1, 원격 MCP
+
+### 백엔드 (`web/` → `backend/`, 패키지 `board_api`)
+- 서버 렌더링(Jinja2)을 걷어 내고 API 서버로 바꿨습니다. 검증·권한·출력 규칙은 `service.py` 한 곳에 두고 REST와 MCP가 같이 씁니다.
+- REST API v1 (`/api/v1`): 목록·상세·등록·수정·삭제·댓글에 더해 비밀번호 확인(`POST /posts/{id}/auth`), 메타 정보(`/meta`), 조회수 기록(`?track=true`), 영상 정보(`video.kind/embed_url/thumbnail_url`)를 추가했습니다. OpenAPI 문서는 `/api/docs`.
+- 이전 경로 `/api/posts…`는 같은 동작으로 남겨 두어 플러그인 0.1.x와 CLI가 그대로 동작합니다.
+- 원격 MCP `/mcp` (Streamable HTTP, stateless): 설치 없이 주소만으로 에이전트가 붙습니다. 관리자 토큰을 `Authorization`으로 넘기면 비밀번호 없이 수정·삭제됩니다.
+- pytest 13개 (REST·MCP).
+
+### 웹 (`frontend/`, 새로 추가)
+- React 19 + Vite + React Router로 목록·검색·등록·상세·수정·삭제·댓글을 다시 만들었습니다. 수정은 비밀번호를 먼저 확인한 뒤 폼을 엽니다.
+
+### 앱 (`mobile/`, 새로 추가)
+- Expo SDK 58 앱. 목록(검색·새로 고침·무한 스크롤), 상세(YouTube·Vimeo·mp4 재생), 등록·수정·삭제, 댓글, 프롬프트 복사. 비밀번호는 기기 보안 저장소에 저장합니다.
+
+### 배포
+- Vercel Services(베타)로 웹과 API를 한 프로젝트에 배포합니다. 프로젝트 root directory를 저장소 루트로, framework를 `services`로 바꿨습니다.
+
 ## 2026-12-22: 데모 영상 녹화와 "프롬프트 복사" 버튼
 
 데모 영상이 없을 때 에이전트가 "올릴 수 없다"고 멈추지 않고, 서비스를 직접 녹화하거나 사용자가 녹화하도록 준비하게 바꿨습니다.
