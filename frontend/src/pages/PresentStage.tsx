@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import Errors from "../components/Errors";
-import SlidesViewer from "../components/SlidesViewer";
 import VideoPlayer from "../components/VideoPlayer";
 import { clock, hostPassword } from "../presenter";
 import type { PresentAction, Presentation, PresentationItem } from "../types";
@@ -48,10 +47,16 @@ export default function PresentStage() {
   const [isHost, setIsHost] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [autoNext, setAutoNext] = useState(() => localStorage.getItem("present-auto-next") !== "0");
-  const [shuffled, setShuffled] = useState(0);
+  const [notice, setNotice] = useState("");
   const stage = useRef<HTMLDivElement>(null);
   const alerted = useRef<string>("");
   useTitle(pres ? `${pres.title} 발표` : "발표");
+
+  // 발표 화면은 창 전체를 덮고 스크롤하지 않는다
+  useEffect(() => {
+    document.documentElement.classList.add("stage-lock");
+    return () => document.documentElement.classList.remove("stage-lock");
+  }, []);
 
   const apply = useCallback((p: Presentation) => {
     setOffset(p.server_time - Date.now() / 1000);
@@ -94,14 +99,17 @@ export default function PresentStage() {
     try {
       const p = await api.control(id, action, password, expect);
       apply(p);
-      if (action === "shuffle") setShuffled((n) => n + 1);
+      if (action === "shuffle" && p.order) {
+        const after = p.order[p.current_index + (p.status === "running" ? 1 : 0)];
+        setNotice(after ? `남은 순서를 섞었습니다 · 다음 ${after.title}` : "남은 순서를 섞었습니다");
+      }
     } catch (err) {
       setErrors(err instanceof ApiError ? err.messages : [String(err)]);
     }
   }, [id, password, apply]);
 
   const remaining = pres?.status === "running" && pres.started_at != null
-    ? pres.duration_sec - (now + offset - pres.started_at) : null;
+    ? Math.min(pres.duration_sec, pres.duration_sec - (now + offset - pres.started_at)) : null; // 시계 오차로 시작 직후 5:01이 되지 않게
   // 경고: 1분 남았을 때. 발표 시간이 짧으면(5분 미만) 마지막 20%.
   const warnAt = pres ? Math.min(60, pres.duration_sec * 0.2) : 60;
 
@@ -122,6 +130,12 @@ export default function PresentStage() {
       void act("next", pres.current_index);
     }
   }, [pres, remaining, warnAt, isHost, autoNext, act]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 3000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   // 진행자 단축키: → 다음, ← 이전, Space 시작
   useEffect(() => {
@@ -158,106 +172,96 @@ export default function PresentStage() {
   const next = done ? undefined : order[pres.current_index + 1];
   const level = remaining == null ? "idle" : remaining <= 0 ? "over" : remaining <= warnAt ? "warn" : "ok";
   const ratio = remaining == null ? (pres.status === "ready" ? 1 : 0) : Math.max(0, Math.min(1, remaining / pres.duration_sec));
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void stage.current?.requestFullscreen?.();
+  };
 
   return (
-    <div className="stage" ref={stage}>
-      <div className="stage-head">
-        <div>
-          <Link to="/present" className="muted small">← 발표회</Link>
-          <h1>{pres.title}</h1>
-          <p className="muted small">한 사람당 {clock(pres.duration_sec)} · 순서는 무작위로 섞였습니다</p>
-        </div>
-        <button type="button" className="btn ghost" onClick={() => void stage.current?.requestFullscreen?.()}>전체 화면</button>
-      </div>
-
-      <div className="stage-grid">
-        <section className="now" aria-live="polite">
-          {done ? (
-            <div className="finished">
-              <p className="big">🎉 모든 발표가 끝났습니다</p>
-              <p className="muted">{order.length}명이 발표했습니다.</p>
-            </div>
-          ) : cur && (
+    <div className={`stage ${level}`} ref={stage}>
+      <header className="stage-bar">
+        <Link to="/present" className="sb-back" title="발표회 목록">←</Link>
+        <div className="sb-who">
+          {done ? <strong>{pres.title} · 발표 끝</strong> : cur && (
             <>
-              <div className={`timer ${level}`} role="timer" aria-label="남은 시간">
-                <div className="who">
-                  <span className="pos">{pres.current_index + 1}<small>/{order.length}</small></span>
-                  <div>
-                    <strong className="ttl">{cur.title}</strong>
-                    <span className="muted">{cur.author}</span>
-                  </div>
-                </div>
-                <div className="clock">
-                  {pres.status === "ready" ? clock(pres.duration_sec) : clock(remaining ?? 0)}
-                  <span className="clock-note">
-                    {pres.status === "ready" ? "시작 전" : level === "over" ? "시간 종료" : level === "warn" ? "곧 끝나요" : "남은 시간"}
-                  </span>
-                </div>
-                <div className="bar"><span style={{ width: `${ratio * 100}%` }} /></div>
-              </div>
-
-              {cur.missing ? <p className="muted">이 글은 삭제되었습니다. 다음 사람으로 넘겨 주세요.</p> : (
-                <>
-                  {cur.slides ? <SlidesViewer slides={cur.slides} title={cur.title} className="stage-slides" />
-                    : cur.video && <VideoPlayer post={{ title: cur.title, demo_url: cur.deploy_url ?? "", video: cur.video }} />}
-                  <div className="card-links stage-links">
-                    {cur.deploy_url && <a href={cur.deploy_url} target="_blank" rel="noopener noreferrer">배포 {host(cur.deploy_url)} ↗</a>}
-                    {cur.github_url && <a href={cur.github_url} target="_blank" rel="noopener noreferrer">GitHub ↗</a>}
-                    <Link to={`/posts/${cur.id}`} target="_blank">글 보기 ↗</Link>
-                    {!cur.slides && <span className="muted">발표자료 없음 · 데모 영상을 보여 줍니다</span>}
-                  </div>
-                </>
-              )}
+              <span className="sb-pos">{pres.current_index + 1}/{order.length}</span>
+              <strong className="sb-title">{cur.title}</strong>
+              <span className="sb-author">{cur.author}</span>
+              {next && <span className="sb-next">다음 {next.title}</span>}
             </>
           )}
+        </div>
 
+        {!done && (
+          <div className="sb-timer" role="timer" aria-label="남은 시간">
+            {pres.status === "ready" ? <span className="sb-note">시작 전</span>
+              : level === "over" ? <span className="sb-note">시간 종료</span> : null}
+            <span className="sb-clock">{pres.status === "ready" ? clock(pres.duration_sec) : clock(remaining ?? 0)}</span>
+          </div>
+        )}
+
+        <div className="sb-controls">
           {isHost ? (
-            <div className="controls">
-              {pres.status === "ready" && <button className="btn big" onClick={() => void act("start")}>▶ 발표 시작</button>}
+            <>
+              <button type="button" onClick={() => void act("prev")} disabled={!done && pres.current_index === 0}
+                title="이전 사람 (←)" aria-label="이전 사람">◀</button>
+              {pres.status === "ready" && <button type="button" className="sb-main" onClick={() => void act("start")} title="발표 시작 (Space)">▶ 시작</button>}
               {pres.status === "running" && (
-                <button className="btn big" onClick={() => void act("next", pres.current_index)}>
-                  {next ? `다음 사람: ${next.title} →` : "발표 마치기 ✓"}
+                <button type="button" className="sb-main" onClick={() => void act("next", pres.current_index)} title="다음 사람 (→)">
+                  {next ? "다음 ▶" : "마치기 ✓"}
                 </button>
               )}
-              <button className="btn ghost" onClick={() => void act("prev")} disabled={!done && pres.current_index === 0}>← 이전</button>
-              {pres.status === "running" && <button className="btn ghost" onClick={() => void act("restart")}>⟲ 시간 다시</button>}
-              {!done && <button className="btn ghost" onClick={() => void act("shuffle")}>🔀 남은 순서 섞기</button>}
-              <label className="check auto">
+              {pres.status === "running" && <button type="button" onClick={() => void act("restart")} title="지금 사람 시간 다시" aria-label="시간 다시">⟲</button>}
+              {!done && <button type="button" onClick={() => void act("shuffle")} title="남은 순서 섞기" aria-label="남은 순서 섞기">⇄</button>}
+              <label className="sb-auto" title="시간이 끝나면 3초 뒤 자동으로 다음 사람">
                 <input type="checkbox" checked={autoNext} onChange={(e) => {
                   setAutoNext(e.target.checked);
                   localStorage.setItem("present-auto-next", e.target.checked ? "1" : "0");
                 }} />
-                시간이 끝나면 자동으로 다음 사람
+                자동
               </label>
-              <span className="muted small">단축키 → 다음 · ← 이전 · Space 시작</span>
-            </div>
+            </>
           ) : (
-            <form className="controls unlock" onSubmit={unlock}>
-              <span className="muted small">진행자라면</span>
+            <form className="sb-unlock" onSubmit={unlock}>
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
                 placeholder="진행자 비밀번호" autoComplete="current-password" aria-label="진행자 비밀번호" />
-              <button className="btn ghost">진행하기</button>
+              <button>진행</button>
             </form>
           )}
-          <Errors messages={errors} />
-        </section>
+          {cur?.slides && <a href={cur.slides.url} target="_blank" rel="noopener noreferrer" title="발표자료 새 창으로">↗</a>}
+          <button type="button" onClick={toggleFullscreen} title="전체 화면" aria-label="전체 화면">⛶</button>
+        </div>
+        <div className="sb-progress" aria-hidden="true"><span style={{ width: `${ratio * 100}%` }} /></div>
+      </header>
 
-        <aside className="order" aria-label="발표 순서">
-          <h2>발표 순서</h2>
-          <ol key={shuffled} className={shuffled ? "shuffled" : ""}>
-            {order.map((o, i) => {
-              const state = done || i < pres.current_index ? "done" : i === pres.current_index ? "now" : "wait";
-              return (
-                <li key={`${o.id}-${i}`} className={state} style={{ animationDelay: `${i * 40}ms` }}>
-                  <span className="n">{i + 1}</span>
-                  <span className="t"><strong>{o.title}</strong><span className="muted">{o.author}</span></span>
-                  <span className="s">{state === "done" ? "✓" : state === "now" ? "발표 중" : o.slides ? "📑" : ""}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </aside>
-      </div>
+      {errors.length > 0 && <div className="stage-toast"><Errors messages={errors} /></div>}
+      {notice && errors.length === 0 && <div className="stage-toast note" role="status">{notice}</div>}
+
+      <main className="stage-body" aria-live="polite">
+        {done ? (
+          <div className="stage-msg">
+            <p className="big">🎉 모든 발표가 끝났습니다</p>
+            <p>{order.length}명이 발표했습니다.</p>
+          </div>
+        ) : cur?.missing ? (
+          <div className="stage-msg"><p>이 글은 삭제되었습니다. 다음 사람으로 넘겨 주세요.</p></div>
+        ) : cur?.slides ? (
+          <div className="stage-frame">
+            <iframe key={cur.slides.embed_url} src={cur.slides.embed_url} title={`${cur.title} 발표자료`}
+              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"
+              allow="fullscreen" referrerPolicy="no-referrer" />
+          </div>
+        ) : cur && (
+          <div className="stage-msg">
+            {cur.video && <div className="stage-video"><VideoPlayer post={{ title: cur.title, demo_url: cur.deploy_url ?? "", video: cur.video }} /></div>}
+            <p className="stage-links">
+              발표자료 없음
+              {cur.deploy_url && <> · <a href={cur.deploy_url} target="_blank" rel="noopener noreferrer">배포 {host(cur.deploy_url)} ↗</a></>}
+              {cur.github_url && <> · <a href={cur.github_url} target="_blank" rel="noopener noreferrer">GitHub ↗</a></>}
+            </p>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

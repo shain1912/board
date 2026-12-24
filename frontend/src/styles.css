@@ -173,61 +173,53 @@ kbd { font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line
 .pill { display: inline-block; align-self: center; line-height: 1.5; white-space: nowrap; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #eef1f6; color: var(--muted); }
 .pill.running { background: #e5f6ec; color: #18794e; }
 
-.stage { background: var(--bg, #f6f7fb); min-height: 60vh; }
-.stage:fullscreen { padding: 24px 32px; overflow: auto; }
-.stage-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
-.stage-head h1 { margin: 2px 0; font-size: 26px; }
-.stage-head p { margin: 0; }
-.stage-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
-.now { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
-.timer { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; padding: 14px 18px;
-  border-radius: 12px; background: #f1f8f4; transition: background .3s; }
-.timer.warn { background: #fff6e0; }
-.timer.over { background: #ffe8e8; animation: pulse 1s ease-in-out infinite; }
-.timer.idle { background: #eef1f6; }
-.who { display: flex; gap: 14px; align-items: center; min-width: 0; }
-.who > div { display: grid; min-width: 0; }
-.who .ttl { font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pos { font-size: 34px; font-weight: 800; color: var(--accent); line-height: 1; }
-.pos small { font-size: 15px; color: var(--muted); font-weight: 600; }
-.clock { font-size: 56px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; text-align: right; color: #18794e; }
-.timer.warn .clock { color: #b26a00; }
-.timer.over .clock { color: #c62828; }
-.timer.idle .clock { color: var(--text); }
-.clock-note { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 4px; }
-.bar { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: rgba(0,0,0,.07); overflow: hidden; }
-.bar span { display: block; height: 100%; background: currentColor; color: #2e9e64; transition: width .25s linear; }
-.timer.warn .bar span { color: #e09a00; }
-.timer.over .bar span { color: #c62828; }
-@keyframes pulse { 50% { background: #ffd0d0; } }
-.stage-slides .slides-frame { aspect-ratio: 16 / 9; }
-.stage-links { margin: 8px 0 0; flex-wrap: wrap; }
-.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-.controls .btn.big { font-size: 16px; padding: 10px 18px; }
-.controls.unlock input { width: 200px; }
-.controls .auto { font-size: 14px; margin-left: 4px; }
-.controls .small { flex-basis: 100%; }
-.finished { text-align: center; padding: 40px 0; }
-.finished .big { font-size: 26px; font-weight: 700; margin: 0 0 6px; }
-.order { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; position: sticky; top: 16px; }
-.order h2 { font-size: 15px; margin: 0 0 10px; }
-.order ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.order li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 7px 8px; border-radius: 8px; font-size: 14px; }
-.order li .t { display: grid; min-width: 0; }
-.order li .t strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.order li .t .muted { font-size: 12px; }
-.order li .n { font-weight: 700; color: var(--muted); text-align: center; }
-.order li .s { font-size: 12px; color: var(--muted); }
-.order li.now { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.order li.now .n, .order li.now .s { color: var(--accent); font-weight: 700; }
-.order li.done { opacity: .5; }
-.order ol.shuffled li { animation: deal .45s both; }
-@keyframes deal { from { opacity: 0; transform: translateX(14px) rotate(2deg); } }
-@media (max-width: 820px) {
-  .stage-grid { grid-template-columns: 1fr; }
-  .order { position: static; }
-  .clock { font-size: 42px; }
-  .timer { grid-template-columns: 1fr; }
-  .clock { text-align: left; }
+/* 발표 화면: 창 전체를 덮는다. 위에 옅은 막대(순서·타이머·넘기기), 나머지는 발표자료. */
+html.stage-lock, html.stage-lock body { overflow: hidden; }
+.stage { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #0c0e13; color: #e9ecf2; }
+.stage-bar { --sb: rgba(233, 236, 242, .42); position: relative; flex: none; height: 40px; display: flex; align-items: center; gap: 14px;
+  padding: 0 12px; font-size: 13px; color: var(--sb); background: rgba(255, 255, 255, .03); transition: color .2s, background .2s; }
+.stage-bar:hover, .stage-bar:focus-within { --sb: rgba(233, 236, 242, .9); background: rgba(255, 255, 255, .06); }
+.stage-bar a, .stage-bar button, .stage-bar label { color: inherit; }
+.sb-back { text-decoration: none; font-size: 16px; padding: 2px 6px; }
+.sb-who { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; }
+.sb-pos { font-variant-numeric: tabular-nums; }
+.sb-title { color: var(--sb); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.sb-author, .sb-next { overflow: hidden; text-overflow: ellipsis; }
+.sb-next::before { content: "·"; margin-right: 10px; }
+.sb-timer { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.sb-clock { font-size: 18px; font-weight: 700; letter-spacing: .02em; }
+.sb-note { font-size: 12px; }
+.stage.warn .sb-timer { color: #ffb547; }
+.stage.over .sb-timer { color: #ff6b6b; animation: pulse 1s ease-in-out infinite; }
+.sb-controls { display: flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
+.sb-controls button, .sb-controls a { background: none; border: 0; border-radius: 6px; padding: 4px 8px; font: inherit; cursor: pointer; text-decoration: none; }
+.sb-controls button:hover:not(:disabled), .sb-controls a:hover { background: rgba(255, 255, 255, .1); }
+.sb-controls button:disabled { opacity: .35; cursor: default; }
+.sb-controls .sb-main { font-weight: 700; }
+.sb-auto { display: flex; align-items: center; gap: 4px; padding: 0 6px; cursor: pointer; white-space: nowrap; }
+.sb-auto input { margin: 0; accent-color: #8aa2ff; }
+.sb-unlock { display: flex; gap: 4px; }
+.sb-unlock input { width: 130px; height: 26px; padding: 0 8px; font-size: 12px; color: #e9ecf2; background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; }
+.sb-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .05); }
+.sb-progress span { display: block; height: 100%; background: rgba(120, 220, 160, .55); transition: width .25s linear; }
+.stage.warn .sb-progress span { background: #ffb547; }
+.stage.over .sb-progress span { background: #ff6b6b; }
+.stage-toast { position: absolute; top: 48px; right: 12px; z-index: 1; max-width: 420px; }
+.stage-toast.note { padding: 8px 12px; border-radius: 8px; font-size: 13px; background: rgba(255, 255, 255, .1); }
+.stage-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+/* 16:9를 지키면서 남은 공간에 가장 크게 */
+.stage-frame { width: min(100vw, calc((100vh - 40px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; }
+.stage:fullscreen .stage-frame { width: min(100vw, calc((100vh - 40px) * 16 / 9)); }
+.stage-frame iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.stage-msg { text-align: center; padding: 24px; width: 100%; }
+.stage-msg .big { font-size: 28px; font-weight: 700; margin: 0 0 8px; }
+.stage-video { width: min(100%, calc((100vh - 140px) * 16 / 9)); margin: 0 auto; }
+.stage-links { color: rgba(233, 236, 242, .5); font-size: 13px; }
+.stage-links a { color: #a9bbff; }
+@media (max-width: 720px) {
+  .sb-author, .sb-next, .sb-auto { display: none; }
+  .stage-bar { gap: 8px; padding: 0 6px; }
 }
-@media (prefers-reduced-motion: reduce) { .timer.over, .order ol.shuffled li { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .stage.over .sb-timer { animation: none; } }
+@keyframes pulse { 50% { opacity: .55; } }
