@@ -1,4 +1,4 @@
-"""프로젝트 게시판 게시판 CLI.
+"""프로젝트 게시판 CLI.
 
 게시판 웹·Claude Code 플러그인(MCP 도구와 스킬)으로 하던 일을 터미널에서 한다.
 글 비밀번호는 플러그인과 같은 방식으로 이 컴퓨터에 저장해 두고 수정·삭제에 다시 쓴다.
@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 DEFAULT_URL = "https://board-psi-cyan.vercel.app"
 DATA_DIR = Path(os.environ.get("SHOWCASE_DATA_DIR") or Path.home() / ".showcase-board")
@@ -38,6 +38,9 @@ FIELDS = {  # API 키: (화면 이름, CLI 옵션)
     "demo_url": ("데모 영상", "--demo"),
     "description": ("설명", "--description"),
 }
+SLIDES_FILES = ("slides.html", "slides/index.html", "docs/slides.html", "presentation.html", "deck.html", "docs/presentation.html")
+SLIDES_LINK = r"docs\.google\.com/presentation|canva\.com/design|pitch\.com|slides\.com|gamma\.app"
+SLIDES_MAX_BYTES = 3_000_000
 CONFIG_KEYS = {"url": "게시판 주소", "author": "댓글 기본 작성자"}
 
 
@@ -326,6 +329,16 @@ def gather_repo(path: Path) -> tuple[dict, list[str]]:
     if author:
         found["author"] = author
 
+    for name in SLIDES_FILES:
+        if (root / name).is_file():
+            found["slides"] = str(root / name)
+            break
+    else:
+        if link := next((u for u in urls if re.search(SLIDES_LINK, u)), None):
+            found["slides"] = link.rstrip(".,")
+        else:
+            notes.append("발표자료(slides.html 또는 Google Slides 등 링크)가 없습니다.")
+
     if intro := readme_intro(readme):
         found["description"] = intro
     elif repo.get("description"):
@@ -387,12 +400,46 @@ def collect_fields(a: argparse.Namespace) -> dict:
     return {k: v for k, v in {
         "title": a.title, "author": a.author, "github_url": a.github, "deploy_url": a.deploy,
         "demo_url": a.demo, "description": read_text_arg(a.description, a.description_file),
+        "slides": a.slides,
     }.items() if v is not None}
+
+
+def is_url(v: str) -> bool:
+    return bool(re.match(r"^https?://", v or ""))
+
+
+def slides_body(value: str) -> dict:
+    """--slides 값(파일 경로 또는 링크) → PUT /slides 본문. 빈 문자열이면 지우기."""
+    if not value:
+        return {"html": None, "url": None}
+    if is_url(value):
+        return {"url": value}
+    path = Path(value)
+    if not path.is_file():
+        raise CliError(f"발표자료 파일이 없습니다: {value}")
+    if path.suffix.lower() not in (".html", ".htm"):
+        raise CliError(f"발표자료 파일은 HTML 웹 슬라이드덱(.html)이어야 합니다: {value}")
+    if path.stat().st_size > SLIDES_MAX_BYTES:
+        raise CliError("발표자료 파일이 3MB를 넘습니다. 이미지는 외부 https 주소로 넣어 주세요.")
+    return {"html": path.read_text(encoding="utf-8")}
+
+
+def slides_label(value: str | None) -> str:
+    if not value:
+        return "(없음)"
+    return f"링크 {value}" if is_url(value) else f"파일 {value}"
+
+
+SLIDES_HINT = ("! 발표자료도 함께 올리세요. 발표회에서 이 글의 발표자료를 띄우고 5분씩 발표합니다.\n"
+               "    --slides slides.html                 (웹 슬라이드덱 HTML 한 파일, 3MB 이내)\n"
+               "    --slides https://docs.google.com/... (Google Slides·Canva 등 링크)\n"
+               "  없으면 README를 바탕으로 6~8장짜리 HTML 슬라이드를 만들어 쓰세요(코딩 에이전트에 맡겨도 됩니다).")
 
 
 def preview(fields: dict) -> str:
     out = [f"{FIELDS[k][0]}: {fields.get(k, '(없음)')}" for k in ("title", "author", "deploy_url", "github_url", "demo_url")]
-    return "\n".join(out) + "\n설명:\n" + "\n".join("  " + line for line in fields.get("description", "(없음)").splitlines())
+    return ("\n".join(out) + "\n설명:\n" + "\n".join("  " + line for line in fields.get("description", "(없음)").splitlines())
+            + f"\n발표자료: {slides_label(fields.get('slides'))}")
 
 
 def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -412,6 +459,8 @@ def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
               f"    showcase record {target} --interactive -o demo.webm (직접 시연)\n"
               "  그다음 YouTube '일부 공개' 링크를 쓰거나 showcase upload-demo demo.webm 으로 주소를 받으세요.",
               file=sys.stderr)
+    if not fields.get("slides"):
+        print(SLIDES_HINT, file=sys.stderr)
     if missing and interactive() and not a.yes:
         print("빈 항목을 채워 주세요(모르는 값은 지어내지 말고 확인해서 넣으세요).")
         for k in missing:
@@ -423,6 +472,8 @@ def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
         raise CliError("필수 항목이 비었습니다: " + ", ".join(f"{FIELDS[k][0]}({FIELDS[k][1]})" for k in missing))
     if errors := local_errors(fields):
         raise CliError("입력값을 확인하세요:\n  - " + "\n  - ".join(errors))
+    slides_value = fields.pop("slides", None)
+    slides = slides_body(slides_value) if slides_value else None
 
     # 중복 확인
     dupes = [p for p in ctx.request("GET", "/api/v1/posts", params={"q": fields["title"], "per_page": 100})["posts"]
@@ -444,23 +495,37 @@ def cmd_post(ctx: Ctx, a: argparse.Namespace) -> None:
                     print(f"! {josa(FIELDS[key][0], '이가')} 열리지 않습니다({code}): {fields[key]}", file=sys.stderr)
 
     if not ctx.json:
-        print("\n" + preview(fields) + "\n")
+        print("\n" + preview({**fields, "slides": slides_value}) + "\n")
     if not confirm(f"{ctx.url}에 공개로 게시할까요?", a.yes):
         raise CliError("취소했습니다.")
 
     password = a.password or secrets.token_urlsafe(9)
     post = ctx.request("POST", "/api/v1/posts", json={**fields, "password": password})
     ctx.save_password(post["id"], password)
+    slides_error = None
+    if slides:
+        try:
+            post = ctx.request("PUT", f"/api/v1/posts/{post['id']}/slides", json={**slides, "password": password})
+        except CliError as e:
+            slides_error = str(e)
     post["url"] = ctx.post_url(post["id"])
     post["password"] = password
     if ctx.json:
         return emit_json(post)
     print(f"게시했습니다: {post['url']}")
+    if post.get("slides"):
+        print(f"발표자료: {post['slides']['url']}")
+    if slides_error:
+        print(f"! 글은 올렸지만 발표자료를 못 올렸습니다: {slides_error}\n  showcase slides {post['id']} <파일|링크> 로 다시 올리세요.", file=sys.stderr)
     print(f"비밀번호: {password}  (웹에서 수정·삭제할 때 필요합니다. 이 컴퓨터에도 저장해 뒀습니다.)")
 
 
 def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
     body = collect_fields(a)
+    slides = body.pop("slides", None)
+    if slides is not None and not body:
+        a.target, a.remove = slides, False
+        return cmd_slides(ctx, a)
     if not body:
         raise CliError("수정할 항목을 하나 이상 주세요. 예) showcase edit 3 --deploy https://...")
     if errors := local_errors(body):
@@ -469,11 +534,35 @@ def cmd_edit(ctx: Ctx, a: argparse.Namespace) -> None:
     if pw:
         body["password"] = pw
     post = ctx.request("PATCH", f"/api/v1/posts/{a.id}", json=body)
+    if slides is not None:
+        post = ctx.request("PUT", f"/api/v1/posts/{a.id}/slides", json={**slides_body(slides), "password": pw})
     if a.password:
         ctx.save_password(a.id, a.password)
     if ctx.json:
         return emit_json({**post, "url": ctx.post_url(a.id)})
     print(f"수정했습니다: {ctx.post_url(a.id)}  ({', '.join(FIELDS[k][0] for k in body if k in FIELDS)})")
+
+
+def cmd_slides(ctx: Ctx, a: argparse.Namespace) -> None:
+    if a.remove:
+        value = ""
+    elif a.target is not None:
+        value = a.target
+    else:
+        p = ctx.request("GET", f"/api/v1/posts/{a.id}")
+        if ctx.json:
+            return emit_json(p.get("slides"))
+        print(f"발표자료: {p['slides']['url']}" if p.get("slides") else
+              f"#{a.id}에는 발표자료가 없습니다. showcase slides {a.id} slides.html 로 올리세요.")
+        return
+    pw = a.password or ctx.saved_password(a.id)
+    post = ctx.request("PUT", f"/api/v1/posts/{a.id}/slides", json={**slides_body(value), "password": pw})
+    if a.password:
+        ctx.save_password(a.id, a.password)
+    if ctx.json:
+        return emit_json(post.get("slides"))
+    print(f"발표자료를 지웠습니다: {ctx.post_url(a.id)}" if not value else
+          f"발표자료를 올렸습니다: {post['slides']['url']}")
 
 
 def cmd_delete(ctx: Ctx, a: argparse.Namespace) -> None:
@@ -771,6 +860,8 @@ def add_field_options(p: argparse.ArgumentParser) -> None:
     g = p.add_mutually_exclusive_group()
     g.add_argument("--description", help="설명 (일반 텍스트, 줄바꿈 유지)")
     g.add_argument("--description-file", metavar="FILE", help="설명을 파일에서 읽기 ('-'면 표준 입력)")
+    p.add_argument("--slides", metavar="FILE|URL",
+                   help="발표자료: 웹 슬라이드덱 .html 파일(3MB 이내) 또는 Google Slides 등 링크. edit에서 \"\"이면 지움")
     p.add_argument("--password", help="글 비밀번호 (post에서 생략하면 자동 생성)")
 
 
@@ -781,8 +872,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
         prog="showcase",
-        description="프로젝트 게시판 게시판 CLI. 글 하나 = 웹 서비스 하나이며 서비스 이름·저자·설명·GitHub·배포 링크·데모 영상이 모두 필수입니다.",
-        epilog="예) showcase post --from-repo   (지금 저장소 정보로 채워서 올리기)\n"
+        description="프로젝트 게시판 CLI. 글 하나 = 프로젝트 하나이며 프로젝트 이름·저자·설명·GitHub·배포 링크·데모 영상이 필수이고, 발표회에 쓸 발표자료(웹 슬라이드덱)도 함께 올립니다.",
+        epilog="예) showcase post --from-repo --slides slides.html   (지금 저장소 정보 + 발표자료로 올리기)\n"
+               "    showcase slides 3 https://docs.google.com/presentation/d/...   (발표자료만 올리기)\n"
                "    showcase record https://내-서비스.vercel.app   (데모 영상 녹화)\n"
                "    showcase list -q 날씨\n    showcase check --all\n\n"
                "관리자 토큰은 환경변수 BOARD_API_TOKEN으로 줍니다.",
@@ -791,7 +883,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-V", "--version", action="version", version=f"showcase-cli {__version__}")
     sub = parser.add_subparsers(dest="command", required=True, metavar="<명령>")
 
-    p = sub.add_parser("list", parents=[common], help="서비스 목록·검색", aliases=["ls"])
+    p = sub.add_parser("list", parents=[common], help="프로젝트 목록·검색", aliases=["ls"])
     p.add_argument("-q", "--query", default="", help="서비스 이름·설명·저자 검색어")
     p.add_argument("-p", "--page", type=int, default=1)
     p.add_argument("-n", "--per-page", type=int, default=12)
@@ -802,11 +894,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id", type=int)
     p.set_defaults(func=cmd_show)
 
-    p = sub.add_parser("post", parents=[common], help="서비스 소개 글 올리기",
+    p = sub.add_parser("post", parents=[common], help="프로젝트 글 올리기(발표자료 포함)",
                        description="빈 항목은 물어봅니다. --from-repo는 git 원격·gh·README에서 확인되는 값만 채웁니다.")
     add_field_options(p)
     p.add_argument("--from-repo", nargs="?", const=".", metavar="PATH",
-                   help="저장소에서 GitHub·배포 링크·데모 영상·저자·이름·설명 초안을 채움 (기본: 현재 폴더)")
+                   help="저장소에서 GitHub·배포 링크·데모 영상·발표자료(slides.html 등)·저자·이름·설명 초안을 채움 (기본: 현재 폴더)")
     p.add_argument("-y", "--yes", action="store_true", help="확인 없이 게시")
     p.add_argument("--allow-duplicate", action="store_true", help="같은 서비스 글이 있어도 새로 올림")
     p.add_argument("--no-check", action="store_true", help="게시 전 링크 점검 건너뛰기")
@@ -816,6 +908,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id", type=int)
     add_field_options(p)
     p.set_defaults(func=cmd_edit)
+
+    p = sub.add_parser("slides", parents=[common], help="발표자료(웹 슬라이드덱 .html 또는 링크) 올리기·보기·지우기",
+                       description="예) showcase slides 3 slides.html / showcase slides 3 https://docs.google.com/presentation/... / showcase slides 3 --remove")
+    p.add_argument("id", type=int)
+    p.add_argument("target", nargs="?", metavar="FILE|URL", help="생략하면 지금 발표자료를 보여 줌")
+    p.add_argument("--remove", action="store_true", help="발표자료 지우기")
+    p.add_argument("--password", help="글 비밀번호 (이 컴퓨터에서 올린 글이면 생략)")
+    p.set_defaults(func=cmd_slides)
 
     p = sub.add_parser("delete", parents=[common], help="소개 글 삭제", aliases=["rm"])
     p.add_argument("id", type=int)

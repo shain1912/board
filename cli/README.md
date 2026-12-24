@@ -27,6 +27,7 @@ uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" showcase li
 | `showcase list [-q 검색어] [-p 페이지] [--mine]` | 서비스 목록·검색. `--mine`은 이 컴퓨터에서 올린 글만 | 목록 화면, `list_posts`, `showcase:browse` |
 | `showcase show <번호>` | 소개 글 전체와 댓글 | 상세 화면, `get_post` |
 | `showcase post [--from-repo [경로]] [항목 옵션]` | 서비스 소개 글 올리기 | 등록 폼, `create_post`, `showcase:post` |
+| `showcase slides <번호> [파일\|링크] [--remove]` | 발표자료(웹 슬라이드덱 .html 또는 링크) 올리기·바꾸기·지우기. 인자가 없으면 지금 발표자료를 보여 줌 | 등록·수정 폼의 발표자료, `set_slides` |
 | `showcase edit <번호> [항목 옵션]` | 일부 항목만 수정 | 수정 화면, `update_post`, `showcase:update` |
 | `showcase delete <번호>` | 삭제(확인 후) | 삭제 팝업, `delete_post` |
 | `showcase comment <번호> "내용"` | 댓글 | 댓글 폼, `add_comment` |
@@ -38,7 +39,7 @@ uvx --from "git+https://github.com/shain1912/board#subdirectory=cli" showcase li
 
 모든 명령에 `--json`(결과를 JSON으로)과 `--url`(다른 게시판 주소)을 붙일 수 있습니다.
 
-항목 옵션: `--title`, `--author`, `--github`, `--deploy`, `--demo`, `--description` 또는 `--description-file <파일|->`, `--password`
+항목 옵션: `--title`, `--author`, `--github`, `--deploy`, `--demo`, `--description` 또는 `--description-file <파일|->`, `--slides <파일|링크>`(edit에서 `""`이면 지움), `--password`
 
 ## 서비스 올리기
 
@@ -57,6 +58,7 @@ showcase post --from-repo
 | 저자 | `gh api user` → `git config user.name` |
 | 서비스 이름 | README 첫 `# 제목` → 폴더 이름 |
 | 설명 | README 제목 아래 소개 부분을 초안으로 |
+| 발표자료 | `slides.html`, `slides/index.html`, `docs/slides.html`, `presentation.html` 파일 → README의 Google Slides·Canva 링크 |
 
 찾지 못한 항목은 터미널에서 물어봅니다. 옵션으로 준 값이 항상 우선합니다. 게시 전에:
 - 같은 이름이나 같은 GitHub 주소의 글이 있는지 확인합니다.
@@ -69,8 +71,11 @@ showcase post --from-repo
 showcase post -y \
   --title "날씨 한눈에" --author "홍길동" \
   --github https://github.com/me/weather --deploy https://weather.vercel.app \
-  --demo https://youtu.be/xxxxxxxxxxx --description-file intro.txt
+  --demo https://youtu.be/xxxxxxxxxxx --description-file intro.txt \
+  --slides slides.html
 ```
+
+발표회에서 이 글의 발표자료를 띄우고 5분씩 발표하므로 발표자료도 함께 올리세요. `--slides`에는 웹 슬라이드덱 HTML 파일(3MB 이내)이나 Google Slides·Canva 같은 링크를 줍니다. 발표자료 없이 올리면 안내가 나오고, 나중에 `showcase slides <번호> slides.html`로 따로 올릴 수 있습니다.
 
 ## 데모 영상이 없을 때
 

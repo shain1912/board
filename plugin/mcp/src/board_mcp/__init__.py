@@ -30,7 +30,7 @@ mcp = MCPServer(
         "프로젝트를 올리고 발표하는 게시판입니다. 글 하나는 프로젝트 하나를 소개하며 "
         "title(프로젝트 이름), author(저자), description(설명), github_url, deploy_url, demo_url(데모 영상) "
         "6개 항목이 모두 필수입니다. URL은 http(s) 주소여야 하고 github_url은 github.com 주소여야 합니다. "
-        "발표자료(웹 슬라이드덱 .html 파일 또는 링크)는 선택이며 set_slides로 올립니다. "
+        "발표회에서 띄울 발표자료(웹 슬라이드덱 HTML 파일 또는 링크)도 글과 함께 올리세요. 링크는 create_post의 slides_url, HTML 파일은 글을 만든 뒤 set_slides로 올립니다. 저장소에 없으면 사용자에게 있는지 묻고, 없으면 README를 바탕으로 6~8장짜리 HTML 슬라이드를 만들어 보여 주고 확인받은 뒤 올리세요. "
         "모르는 항목을 지어내지 말고 사용자에게 물어보세요. 데모 영상이 없으면 멈추지 말고 배포된 서비스를 직접 "
         "녹화하거나 사용자가 녹화할 수 있게 준비하세요(방법: showcase:post 스킬 또는 게시판의 /llms.txt). "
         "게시판은 공개 사이트이므로 글을 올리거나 "
@@ -129,7 +129,7 @@ def create_post(
     """프로젝트 글을 새로 올린다. 앞의 6개 항목 모두 필수.
 
     title: 프로젝트 이름 (최대 100자)
-    slides_url: 선택. 발표자료 링크(Google Slides 등). HTML 슬라이드덱 파일은 올린 뒤 set_slides로.
+    slides_url: 발표자료 링크(Google Slides 등). 발표회에 쓰니 함께 올린다. HTML 슬라이드덱 파일이면 올린 뒤 set_slides로.
     author: 프로젝트를 만든 사람/팀 (최대 50자). Claude가 아니라 실제 저자.
     description: 서비스 설명 (일반 텍스트, 줄바꿈 유지)
     github_url: https://github.com/... 저장소 주소

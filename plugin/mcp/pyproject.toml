@@ -1,6 +1,6 @@
 [project]
 name = "board-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "서비스 쇼케이스 게시판 MCP 서버 (Claude Code 플러그인 showcase)"
 authors = [
     { name = "shain1912", email = "shain1912@naver.com" }

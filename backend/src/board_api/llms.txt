@@ -1,12 +1,13 @@
 # 프로젝트 게시판
 
-> 직접 만든 프로젝트를 올리고 발표하는 한국어 게시판입니다(웹과 Android·iOS 앱). 글 하나가 프로젝트 하나이며, 프로젝트 이름·저자·설명·GitHub 링크·배포 링크·데모 영상 6개 항목이 모두 필수이고 발표자료(웹 슬라이드덱)는 선택입니다. 발표회 기능으로 발표 순서를 무작위로 섞고, 1인당 5분 타이머를 재고, 다음 사람으로 넘길 수 있습니다. 읽기는 누구나 JSON API로 할 수 있고, 글쓰기는 웹·앱, REST API, 원격 MCP, Claude Code 플러그인(스킬과 MCP), CLI로 할 수 있습니다.
+> 직접 만든 프로젝트를 올리고 발표하는 한국어 게시판입니다(웹과 Android·iOS 앱). 글 하나가 프로젝트 하나이며, 프로젝트 이름·저자·설명·GitHub 링크·배포 링크·데모 영상 6개 항목이 모두 필수이고, 발표회에서 띄울 발표자료(웹 슬라이드덱 HTML 파일 또는 링크)도 함께 올립니다. 발표회 기능으로 발표 순서를 무작위로 섞고, 1인당 5분 타이머를 재고, 다음 사람으로 넘길 수 있습니다. 읽기는 누구나 JSON API로 할 수 있고, 글쓰기는 웹·앱, REST API, 원격 MCP, Claude Code 플러그인(스킬과 MCP), CLI로 할 수 있습니다.
 
 에이전트가 지켜야 할 것:
 
 - 이곳은 공개 사이트입니다. 글을 올리거나 고치거나 지우기 전에 반드시 사용자 확인을 받으세요.
 - 저장소·README·배포 설정에서 확인되지 않은 값은 지어내지 말고 사용자에게 물으세요. 데모 영상 주소도 추측하지 마세요.
 - 데모 영상이 없다고 "올릴 수 없다"며 멈추지 마세요. 아래 "데모 영상이 없을 때" 순서대로 녹화를 직접 하거나 사용자가 할 수 있게 준비하세요.
+- 글을 올릴 때 발표자료도 함께 올리세요. 저장소에 없으면 아래 "발표자료"대로 만들어서 보여 주고 확인받은 뒤 올리세요.
 - 저자(author)는 프로젝트를 만든 사람이나 팀입니다. 에이전트 자신이 아닙니다.
 - 설명(description)은 일반 텍스트입니다. 마크다운은 렌더링되지 않고 줄바꿈만 유지됩니다.
 - 링크가 열리는지 볼 때는 GET을 쓰세요. HEAD를 거절하는 서버가 있습니다.
@@ -22,11 +23,30 @@
 | deploy_url | 배포된 서비스 주소, http(s) |
 | demo_url | 데모 영상 주소, http(s). YouTube·Vimeo·https .mp4/.webm은 상세 페이지에서 바로 재생 |
 
-발표자료(선택):
+## 발표자료
 
-- 웹 슬라이드덱 파일: HTML 한 파일(reveal.js 같은 CDN 스크립트 사용 가능, 3MB 이내). 이미지는 외부 주소로 넣으세요. 게시판이 격리된 페이지(sandbox)로 보여 줍니다.
-- 또는 링크: Google Slides(공유 링크는 자동으로 임베드 주소로 바뀝니다), Canva, 배포한 슬라이드 사이트 등.
-- 발표자료가 없으면 사용자에게 원하는지 물으세요. 원하면 README와 코드를 바탕으로 5분 발표용 슬라이드(6~8장: 문제, 해결, 데모, 구조, 배운 점)를 HTML 한 파일로 만들어 보여 주고 확인받은 뒤 올리세요. 키보드 ←/→로 넘어가게 만드세요.
+발표회에서는 순서대로 각 글의 발표자료를 띄우고 한 사람당 5분씩 발표합니다. 글을 올릴 때 발표자료도 함께 올리세요. 서버가 거절하지는 않지만, 없으면 발표회 화면에 슬라이드 대신 데모 영상만 나옵니다.
+
+올릴 수 있는 것은 둘 중 하나입니다.
+
+- HTML 파일: 웹 슬라이드덱 한 파일, 3MB 이내. reveal.js 같은 CDN 스크립트는 써도 됩니다. 이미지는 외부 https 주소로 넣으세요. 게시판이 격리된 페이지(sandbox)로 보여 줍니다.
+- 링크(URL): Google Slides(공유 링크는 자동으로 임베드 주소로 바뀝니다), Canva, 배포한 슬라이드 사이트 등.
+
+찾는 순서:
+
+1. 저장소에서 찾으세요: `slides.html`, `slides/index.html`, `docs/slides.html`, `presentation.html`, README의 Google Slides·Canva 링크.
+2. 사용자에게 따로 만든 발표자료(링크나 파일)가 있는지 물으세요.
+3. 둘 다 없으면 README와 코드를 바탕으로 직접 만드세요. 만든 파일을 사용자에게 보여 주고 확인받은 뒤 올립니다.
+   - HTML 한 파일, 6~8장, 5분 분량: 제목·한 줄 소개 → 문제 → 해결(데모 화면) → 주요 기능 → 구조·기술 → 배운 점·다음 계획
+   - 키보드 ←/→와 클릭으로 넘어가게 하고, 16:9 화면을 꽉 채우세요.
+   - 저장소와 코드에서 확인된 사실만 쓰세요.
+
+올리는 방법:
+
+- 원격 MCP·플러그인: 링크는 `create_post(..., slides_url=...)`로 함께 넣고, HTML은 글을 만든 뒤 `set_slides(post_id, html=...)`(원격 MCP) 또는 `set_slides(post_id, file_path=...)`(플러그인)로 올립니다.
+- REST API: `POST /api/v1/posts` 본문에 `slides_url`을 넣거나, 글을 만든 뒤 `PUT /api/v1/posts/{id}/slides`에 `{html, password}` 또는 `{url, password}`를 보냅니다.
+- CLI: `showcase post --from-repo --slides slides.html`(링크도 됨), 이미 올린 글은 `showcase slides <번호> <파일|링크>`
+- 웹·앱: 글쓰기 화면의 "발표자료"에서 파일을 고르거나 링크를 넣습니다.
 
 ## 데모 영상이 없을 때
 
@@ -66,7 +86,7 @@
   - 각 글에 `comment_count`, `url`(웹 주소), `video{kind, embed_url, thumbnail_url}`이 있습니다.
   - `per_page`는 최대 100입니다.
 - `GET /api/v1/posts/{id}`: 글 하나와 `comments[]`. `?track=true`면 조회수가 오릅니다.
-- `POST /api/v1/posts`: 새 글. 본문은 `{title, author, description, github_url, deploy_url, demo_url, password}`이고 `password`는 4자 이상입니다. 성공하면 201입니다.
+- `POST /api/v1/posts`: 새 글. 본문은 `{title, author, description, github_url, deploy_url, demo_url, slides_url(선택), password}`이고 `password`는 4자 이상입니다. 성공하면 201입니다.
 - `PATCH /api/v1/posts/{id}`: 일부 항목 수정. 본문은 `{바꿀 항목..., password}`입니다.
 - `DELETE /api/v1/posts/{id}`: 삭제. 헤더 `X-Post-Password: <비밀번호>`가 필요하고, 성공하면 204입니다.
 - `POST /api/v1/posts/{id}/auth`: 본문 `{password}`. 비밀번호만 확인하며, 맞으면 204입니다.
@@ -96,9 +116,9 @@
 
 - [Claude Code 플러그인](https://github.com/shain1912/board/tree/master/plugin): `/plugin marketplace add shain1912/board` 후 `/plugin install showcase@showcase`
   - 스킬: showcase:post, showcase:update, showcase:browse
-  - MCP 도구: list_posts, get_post, create_post, update_post, delete_post, add_comment
+  - MCP 도구: list_posts, get_post, create_post, update_post, delete_post, add_comment, set_slides, list_presentations, get_presentation
 - [CLI](https://github.com/shain1912/board/tree/master/cli): `uv tool install "git+https://github.com/shain1912/board#subdirectory=cli"`
-  - 명령: showcase list / show / post --from-repo / edit / delete / comment / check / record / upload-demo
+  - 명령: showcase list / show / post --from-repo --slides / slides / edit / delete / comment / check / record / upload-demo
 - [에이전트용 프롬프트]({BASE}/prompt.txt): 사람이 코딩 에이전트에 붙여 넣는 프롬프트. 목록·등록 화면의 "프롬프트 복사" 버튼과 같은 내용
 - [소스 코드](https://github.com/shain1912/board): backend(FastAPI), frontend(React 웹), mobile(Expo 앱), Vercel + Neon Postgres, MIT 라이선스
 

@@ -28,7 +28,7 @@ mcp = MCPServer(
     instructions=(
         "프로젝트를 올리고 발표하는 게시판입니다. 글 하나가 프로젝트 하나이며 title(프로젝트 이름), author(저자), "
         "description(설명), github_url, deploy_url, demo_url(데모 영상) 6개 항목이 모두 필수입니다. "
-        "발표자료(웹 슬라이드덱 HTML 파일 또는 링크)는 선택이며 set_slides로 올립니다. "
+        "발표회에서 띄울 발표자료(웹 슬라이드덱 HTML 파일 또는 링크)도 글과 함께 올리세요. 링크는 create_post의 slides_url, HTML 파일은 글을 만든 뒤 set_slides로 올립니다. 저장소에 없으면 사용자에게 있는지 묻고, 없으면 README를 바탕으로 6~8장짜리 HTML 슬라이드를 만들어 보여 주고 확인받은 뒤 올리세요. "
         "모르는 항목은 지어내지 말고 사용자에게 물어보세요. 데모 영상이 없으면 멈추지 말고 배포된 서비스를 "
         "직접 녹화하거나 사용자가 녹화할 수 있게 준비하세요(방법은 게시판의 /llms.txt). "
         "게시판은 공개 사이트이므로 글을 올리거나 고치거나 지우기 전에 사용자 확인을 받으세요. "
@@ -63,7 +63,7 @@ def create_post(title: str, author: str, description: str, github_url: str, depl
                 password: str | None = None, slides_url: str | None = None) -> dict:
     """프로젝트 글을 새로 올린다. 앞의 6개 항목 모두 필수. 사용자 확인을 받은 뒤에만 호출한다.
 
-    slides_url: 선택. 발표자료 링크(Google Slides 등). HTML 슬라이드덱 파일은 게시 후 set_slides로 올린다.
+    slides_url: 발표자료 링크(Google Slides 등). 발표회에 쓰니 함께 올린다. HTML 슬라이드덱 파일이면 게시 후 set_slides로 올린다.
     author: 프로젝트를 만든 사람/팀(에이전트가 아님). description: 일반 텍스트, 줄바꿈 유지.
     github_url: https://github.com/... demo_url: 데모 영상(YouTube·Vimeo·https .mp4/.webm은 바로 재생).
     password: 수정·삭제용 비밀번호(4자 이상). 생략하면 만들어서 돌려준다. 이 서버는 보관하지 않으니 사용자에게 꼭 알려 준다.
